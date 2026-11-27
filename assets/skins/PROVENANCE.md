@@ -7,6 +7,7 @@ overlay draws it at.
 | File | What it is | Made by |
 | --- | --- | --- |
 | `switch_pro.json` | The Switch-style skin's v0.4.0 geometry: each control's image, centre, size and stick travel in the skin's own units, its root scale, a released button's opacity and a pressed one's scale; which buttons keep a released pane of their own | from the v0.4.0 element table (`tools/tests/fixtures/skin_pre_0_5.rs`) |
+| `switch_pro.vec.json` | The Switch-style skin as flat vector shapes in each original picture's own pixels: fills, exact circles and the letters A, B, X, Y as centre-line strokes | `tools/vec_trace.py` and `tools/vec_glyphs.py` from the original images |
 | `gamecube.json` | The same for the GameCube-style skin | from the v0.4.0 element table |
 | `switch_pro-1080.png`, `switch_pro-720.png` | Switch-style atlas for P1's HUD part, 1080p and 720p output | `tools/crisp_skin.py build` |
 | `switch_pro-compact-1080.png`, `switch_pro-compact-720.png` | Switch-style atlas for the five-to-eight-player HUD part | `tools/crisp_skin.py build` |

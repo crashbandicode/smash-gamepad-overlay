@@ -87,8 +87,16 @@ def originals():
     return Path(path)
 
 
+# A skin with `assets/skins/<name>.vec.json` is drawn from that vector file on the pixel grid (`vec_raster.py`)
+# instead of being resampled from its original pictures. Its letters are drawn at full strength.
+LETTERS_FULL_STRENGTH = True
+VECTOR_MARGIN = 1    # pixels a vector skin's pane grows on every side: a fitted shape may sit half a pixel out
+
+
 def load_skin(name):
     spec = json.loads((SKINS / f'{name}.json').read_text())
+    vector = SKINS / f'{name}.vec.json'
+    spec['vector'] = json.loads(vector.read_text())['pictures'] if vector.exists() else None
     for group in spec['sets'].values():
         for prefix in group['prefix'].values():
             for control in spec['controls']:
@@ -136,6 +144,9 @@ def geometry(spec, set_name, height):
             out.append((control, name, 'pressed', bounds(rect(control, k), rect(control, k, spec['pressed_scale']))))
         else:
             out.append((control, name, 'stick', bounds(rect(control, k))))
+    if spec.get('vector'):
+        m = VECTOR_MARGIN
+        out = [(c, n, role, (b[0] - m, b[1] - m, b[2] + m, b[3] + m)) for c, n, role, b in out]
     return out
 
 
@@ -244,11 +255,14 @@ class Scene:
         self.spec, self.set_name, self.height = spec, set_name, height
         self.k = pixels_per_unit(spec, set_name, height)
         self.entries = geometry(spec, set_name, height)
-        folder = originals() / spec['source']
         self.source = source if source is not None else {}
+        if spec.get('vector') and source is None:
+            import vec_raster
+            fitter = vec_raster.Fitter(spec['vector'], spec, set_name, height, LETTERS_FULL_STRENGTH)
+            self.source = {name: vec_raster.VectorPicture(picture, fitter) for name, picture in spec['vector'].items()}
         for control in spec['controls']:
             if control['image'] not in self.source:
-                self.source[control['image']] = Original(folder / f"{control['image']}.png")
+                self.source[control['image']] = Original(originals() / spec['source'] / f"{control['image']}.png")
         self.layers = {}
 
     def layer(self, control, scale=1.0):
@@ -627,7 +641,8 @@ def rendered():
     """Every set resampled from the originals: (spec, set name, height, image, rects, residuals)."""
     out, sources = [], {}
     for spec, set_name, height in sets():
-        scene = Scene(spec, set_name, height, sources.setdefault(spec['skin'], {}))
+        # A vector skin is fitted to each size's own pixel grid, so its sources are per scene.
+        scene = Scene(spec, set_name, height, None if spec.get('vector') else sources.setdefault(spec['skin'], {}))
         out.append((spec, set_name, height, *atlas(scene)))
     return out
 
