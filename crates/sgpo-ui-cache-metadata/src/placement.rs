@@ -15,6 +15,16 @@ pub enum HudPart {
     P1AltParts,
 }
 
+impl HudPart {
+    /// Capture, drawing and skin swaps must resolve the same raster for this HUD slot.
+    pub fn raster<T: Copy>(self, regular: T, compact: Option<T>) -> T {
+        match self {
+            Self::P1AltParts => compact.unwrap_or(regular),
+            Self::MatchRoot | Self::P1Parts => regular,
+        }
+    }
+}
+
 /// Skin root transform in the captured layout's coordinates.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct Placement {
@@ -50,6 +60,17 @@ pub const fn hud_placement(part: HudPart, practice: bool) -> Placement {
 #[cfg(test)]
 mod tests {
     use super::{hud_placement, HudPart};
+
+    #[test]
+    fn only_the_five_to_eight_player_slot_selects_a_compact_raster() {
+        for (regular, compact) in [(294, 269), (196, 179)] {
+            for part in [HudPart::MatchRoot, HudPart::P1Parts] {
+                assert_eq!(part.raster(regular, Some(compact)), regular);
+            }
+            assert_eq!(HudPart::P1AltParts.raster(regular, Some(compact)), compact);
+        }
+        assert_eq!(HudPart::P1AltParts.raster(300, None), 300);
+    }
 
     #[test]
     fn a_match_keeps_the_controller_beside_p1_at_reduced_size() {

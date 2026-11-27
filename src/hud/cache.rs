@@ -15,13 +15,17 @@ use crate::skin::{active_skin, BuiltInSkin};
 use crate::ui::find_pane_by_name;
 use crate::visual::{
     hide_visual_skin_pane, hide_visual_skin_root, update_visual_skin_pane,
-    update_visual_skin_root_with_config, validate_skin_size, CrispRootNote, VisualRenderError,
+    update_visual_skin_root_with_config, validate_skin_size, VisualRenderError,
     MAX_RESOLVED_SKIN_ELEMENTS,
 };
 
 use super::capture::{find_pane_in_layout_data, CapturedHudLayout, HudLayoutKind};
 
 const HUD_CACHE_SLOTS: usize = 3;
+
+fn layout_skin(kind: HudLayoutKind, skin: &'static BuiltInSkin) -> &'static BuiltInSkin {
+    kind.part().raster(skin, skin.compact)
+}
 
 const _: () = assert!(
     sgpo_ui_cache_metadata::MAX_WATCHED_CHILDREN == crate::visual::MAX_RESOLVED_SKIN_ELEMENTS
@@ -184,6 +188,7 @@ impl HudVisualRuntime {
                 continue;
             };
 
+            let skin = layout_skin(resolved.layout_kind, skin);
             if resolved.skin_name != skin.name {
                 *cache = HudCache::Resolved(resolved);
                 continue;
@@ -201,13 +206,11 @@ impl HudVisualRuntime {
                 continue;
             }
 
-            if let Some(note) = update_visual_skin_root_with_config(
+            update_visual_skin_root_with_config(
                 resolved.skin_root,
                 &resolved.layout_kind.overlay_config(training_mode),
                 skin,
-            ) {
-                notes.push(HudNote::CrispRoot(note));
-            }
+            );
             let snap = skin.crisp.then(crate::output::current);
             for (pane, element) in resolved.panes[..resolved.pane_count]
                 .iter()
@@ -225,6 +228,8 @@ impl HudVisualRuntime {
 
     unsafe fn resolve_skin_swaps(&mut self, skin: &'static BuiltInSkin, notes: &mut HudNotes) {
         for cache in &mut self.caches {
+            let Some(kind) = cache.layout_kind() else { continue };
+            let skin = layout_skin(kind, skin);
             match *cache {
                 HudCache::Resolved(resolved) if resolved.skin_name != skin.name => {
                     let swap = apply_skin_swap(SlotKind::Resolved, || unsafe {
@@ -411,7 +416,6 @@ enum HudNote {
         layout_data: u64,
     },
     CaptureMiss(VisualRenderError),
-    CrispRoot(CrispRootNote),
 }
 
 struct HudNotes {
@@ -499,7 +503,6 @@ impl HudNotes {
                     }
                 }
                 HudNote::CaptureMiss(error) => log_capture_miss(error),
-                HudNote::CrispRoot(note) => note.log(),
             }
         }
     }
@@ -523,6 +526,7 @@ pub(super) fn reset_runtime(reason: &'static str) {
 }
 
 pub(super) unsafe fn capture_runtime(captured: CapturedHudLayout, skin: &'static BuiltInSkin) {
+    let skin = layout_skin(captured.kind, skin);
     if !pane_lifetime::begin_routine(RoutineKind::Capture) {
         pane_lifetime::flush_diagnostics(None);
         return;

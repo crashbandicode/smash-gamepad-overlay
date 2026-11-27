@@ -18,6 +18,8 @@ house, the capture square) are paths written for these files. There are no logos
 | `switch_pro-720.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
 | `gamecube-1080.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
 | `gamecube-720.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
+| `switch_pro-compact-1080.png`, `switch_pro-compact-720.png` | Native compact HUD rasters of our original Switch SVG | `tools/crisp_skin.py build` |
+| `switch_pro-compact-1080.atlas.json`, `switch_pro-compact-720.atlas.json` | Compact pane rectangles | `tools/crisp_skin.py build` |
 | `sgpo-skins.bin` | The skin blob the plugin embeds: panes, materials, texture headers, zlib pixels | `tools/crisp_skin.py build` from the atlases |
 
 The layouts follow the arrangement of controls on the physical pads, which is functional. The earlier skins

@@ -69,7 +69,7 @@ class CrispSkin(unittest.TestCase):
 
     def test_every_texture_is_drawn_at_its_own_size(self):
         rows, exact = skin_scale_check.check(ROOT, crisp_skin.BLOB.read_bytes())
-        self.assertEqual(len(rows), 2 * (21 + 15))
+        self.assertEqual(len(rows), 2 * (21 + 15 + 21))
         self.assertTrue(exact, [row for row in rows if any(abs(r - 1) > 1e-6 for r in row[5])])
         self.assertEqual({row[2] for row in rows}, {1080, 720})
 
@@ -101,6 +101,21 @@ class CrispSkin(unittest.TestCase):
             self.assertEqual(image.tobytes(), atlas.tobytes(), name)
             self.assertEqual(struct.unpack_from('<I', header, 0x1C)[0], crisp_skin.FORMAT_RGBA8_SRGB)
             self.assertEqual(struct.unpack_from('<H', header, 0x16)[0], 1, 'one mip level')
+
+    def test_compact_pane_edges_are_whole_output_pixels(self):
+        blob = crisp_skin.parse_blob(crisp_skin.BLOB.read_bytes())
+        count = 0
+        for pic in blob['pics']:
+            name = pic[0x0c:0x24].split(b'\0')[0]
+            if not name.startswith((b'sgpo_c10_', b'sgpo_c72_')):
+                continue
+            unit = 1 if name.startswith(b'sgpo_c10_') else 1.5
+            x, y = struct.unpack_from('<2f', pic, 0x2c)
+            w, h = struct.unpack_from('<2f', pic, 0x4c)
+            for edge in (x - w / 2, x + w / 2, y - h / 2, y + h / 2):
+                self.assertEqual(edge / unit, round(edge / unit), name)
+            count += 1
+        self.assertEqual(count, 42)
 
     def test_generated_files_are_current(self):
         self.assertEqual(crisp_skin.check(), [])

@@ -99,9 +99,9 @@ fn a_v1_blob_is_refused() {
 #[test]
 fn the_committed_blob_parses() {
     let parsed = SkinBlob::parse(BLOB).expect("assets/skins/sgpo-skins.bin");
-    assert_eq!((parsed.mats, parsed.textures), (4, 4));
-    assert_eq!(parsed.pics, 72);
-    for (k, want) in [b"tex_sgpo_p10", b"tex_sgpo_p72", b"tex_sgpo_g10", b"tex_sgpo_g72"].iter().enumerate() {
+    assert_eq!((parsed.mats, parsed.textures), (6, 6));
+    assert_eq!(parsed.pics, 114);
+    for (k, want) in [b"tex_sgpo_p10", b"tex_sgpo_p72", b"tex_sgpo_g10", b"tex_sgpo_g72", b"tex_sgpo_c10", b"tex_sgpo_c72"].iter().enumerate() {
         assert_eq!(parsed.name(k), &want[..]);
     }
 }
@@ -223,7 +223,7 @@ fn stock_plus_the_crisp_blob_adds_every_pane_and_texture() {
     let Some(stock) = stock() else { return };
     let skins = SkinBlob::parse(BLOB).unwrap();
     let (merged, result) = with_skins(&stock);
-    assert_eq!(outcome(&result), (3, 0, 3, 4, 0));
+    assert_eq!(outcome(&result), (3, 0, 3, 6, 0));
     for layout in [ROOT_BFLYT, PLAYER_PARTS_BFLYTS[0], PLAYER_PARTS_BFLYTS[1]] {
         let flyt = member(&merged, layout);
         let children = sgpo_children(flyt);
@@ -236,7 +236,9 @@ fn stock_plus_the_crisp_blob_adds_every_pane_and_texture() {
                 0..21 => "p10",
                 21..42 => "p72",
                 42..57 => "g10",
-                _ => "g72",
+                57..72 => "g72",
+                72..93 => "c10",
+                _ => "c72",
             };
             assert_eq!(table_name(flyt, b"mat1", *material as usize), format!("mat_sgpo_{set}"), "{layout}: {name}");
             assert_eq!(table_name(flyt, b"txl1", texture), format!("tex_sgpo_{set}"), "{layout}: {name}");
@@ -244,7 +246,7 @@ fn stock_plus_the_crisp_blob_adds_every_pane_and_texture() {
         }
     }
     let bntx = member(&merged, "timg/__Combined.bntx");
-    assert_eq!(u32::from_le_bytes(bntx[0x24..0x28].try_into().unwrap()), 206 + 4);
+    assert_eq!(u32::from_le_bytes(bntx[0x24..0x28].try_into().unwrap()), 206 + 6);
     let mut copy = vec![0; bntx.len()];
     assert!(dic_matches(bntx, &mut copy, &mut Box::<SkinScratch>::default()), "the appended dictionary is canonical");
 }
@@ -259,7 +261,7 @@ fn skins_are_added_to_a_layout_that_already_has_the_default_panes() {
     assert_eq!((first.patched, first.already), (3, 0));
 
     let (two_steps, result) = with_skins(&defaults);
-    assert_eq!(outcome(&result), (0, 3, 3, 4, 0));
+    assert_eq!(outcome(&result), (0, 3, 3, 6, 0));
     let (one_step, _) = with_skins(&stock);
     let (want, got) = (members(&one_step), members(&two_steps));
     assert_eq!(want.len(), got.len());

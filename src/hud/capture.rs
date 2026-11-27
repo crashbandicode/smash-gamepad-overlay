@@ -32,13 +32,16 @@ impl HudLayoutKind {
         }
     }
 
-    pub(super) fn overlay_config(self, training_mode: bool) -> Placement {
-        let part = match self {
+    pub(super) fn part(self) -> HudPart {
+        match self {
             Self::MatchRoot => HudPart::MatchRoot,
             Self::P1Parts => HudPart::P1Parts,
             Self::P1AltParts => HudPart::P1AltParts,
-        };
-        hud_placement(part, training_mode)
+        }
+    }
+
+    pub(super) fn overlay_config(self, training_mode: bool) -> Placement {
+        hud_placement(self.part(), training_mode)
     }
 
     pub(super) fn is_match_root(self) -> bool {

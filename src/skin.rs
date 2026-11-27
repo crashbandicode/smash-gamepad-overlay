@@ -1,6 +1,9 @@
 use crate::input::{ControlId, ControllerFamily, ControllerSnapshot};
 use crate::logger::trace;
-use crate::skin_crisp::{GAMECUBE_1080, GAMECUBE_720, SWITCH_PRO_1080, SWITCH_PRO_720};
+use crate::skin_crisp::{
+    GAMECUBE_1080, GAMECUBE_720, SWITCH_PRO_1080, SWITCH_PRO_720, SWITCH_PRO_COMPACT_1080,
+    SWITCH_PRO_COMPACT_720,
+};
 use sgpo_ui_cache_metadata::crisp::Output;
 use std::fs;
 use std::io;
@@ -54,6 +57,7 @@ pub(crate) struct BuiltInSkin {
     pub crisp: bool,
     /// The same skin's panes for 720p output (handheld), as an index into `BUILT_IN_SKINS`.
     pub handheld: Option<usize>,
+    pub compact: Option<&'static BuiltInSkin>,
 }
 
 /// The skins a config may name. The 720p variants after them are chosen by output height, never by name.
@@ -294,6 +298,7 @@ pub(crate) const DEFAULT_SIMPLE_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &DEFAULT_SIMPLE_ELEMENTS,
     crisp: false,
     handheld: None,
+    compact: None,
 };
 
 pub(crate) const DEFAULT_SIMPLE_GAMECUBE_SKIN: BuiltInSkin = BuiltInSkin {
@@ -305,6 +310,7 @@ pub(crate) const DEFAULT_SIMPLE_GAMECUBE_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &DEFAULT_SIMPLE_GAMECUBE_ELEMENTS,
     crisp: false,
     handheld: None,
+    compact: None,
 };
 
 // The textured skins. Their tables are generated (`src/skin_crisp.rs`, `tools/crisp_skin.py`) from the project's
@@ -317,6 +323,7 @@ pub(crate) const SWITCH_PRO_ALT_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &SWITCH_PRO_1080,
     crisp: true,
     handheld: Some(4),
+    compact: Some(&SWITCH_PRO_COMPACT_DOCKED_SKIN),
 };
 
 pub(crate) const GAMECUBE_TRON_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
@@ -327,6 +334,7 @@ pub(crate) const GAMECUBE_TRON_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &GAMECUBE_1080,
     crisp: true,
     handheld: Some(5),
+    compact: None,
 };
 
 pub(crate) const SWITCH_PRO_ALT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
@@ -337,6 +345,7 @@ pub(crate) const SWITCH_PRO_ALT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &SWITCH_PRO_720,
     crisp: true,
     handheld: None,
+    compact: Some(&SWITCH_PRO_COMPACT_HANDHELD_SKIN),
 };
 
 pub(crate) const GAMECUBE_TRON_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
@@ -347,6 +356,29 @@ pub(crate) const GAMECUBE_TRON_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &GAMECUBE_720,
     crisp: true,
     handheld: None,
+    compact: None,
+};
+
+const SWITCH_PRO_COMPACT_DOCKED_SKIN: BuiltInSkin = BuiltInSkin {
+    name: "switch_pro_alt_builtin@compact",
+    elements: &SWITCH_PRO_COMPACT_1080,
+    expected_layout_flavor: "compact Switch 1080p sgpo_c10_* panes merged at load",
+    root_pane_name: b"sgpo_root\0",
+    root_scale: 1.0,
+    crisp: true,
+    handheld: None,
+    compact: None,
+};
+
+const SWITCH_PRO_COMPACT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
+    name: "switch_pro_alt_builtin@compact@720",
+    elements: &SWITCH_PRO_COMPACT_720,
+    expected_layout_flavor: "compact Switch 720p sgpo_c72_* panes merged at load",
+    root_pane_name: b"sgpo_root\0",
+    root_scale: 1.0,
+    crisp: true,
+    handheld: None,
+    compact: None,
 };
 
 // The 720p variants sit after the named skins, at the indices the docked skins point to.

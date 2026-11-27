@@ -10,10 +10,10 @@
 - Buttons read at a glance: a released button shows its letter on the pad; a pressed one turns light with a dark
   letter. Pressed buttons no longer grow by 5 %, and the faint overlay on released buttons is gone.
 - The skin names in `config.json` are unchanged (`switch_pro_alt_builtin`, `gamecube_tron_builtin`); the pad keeps
-  its place and size (294 x 222 pixels at 1080p, was 296 x 223). In matches with five to eight players it is that
-  same size (was 269 wide).
+  its place and size (294 x 222 pixels at 1080p, was 296 x 223). The compact five-to-eight-player HUD keeps
+  its 269-pixel-wide Switch pad, rendered separately rather than scaled down.
 - An old patched `layout.arc` that is still installed keeps working: the plugin adds the new skins to it.
-- Less memory: the skins add 1.2 MB of textures to the HUD layout while it loads (was 2.6 MB), and the plugin file
+- Less memory: the skins add 1.8 MB of textures to the HUD layout while it loads (was 2.6 MB), and the plugin file
   is smaller.
 - The skins are built into every build: `tools/crisp_skin.py` makes `assets/skins/sgpo-skins.bin` from the SVGs in
   `assets/skins/`, and `SGPO_SKIN_BLOB` is only needed to embed another blob.

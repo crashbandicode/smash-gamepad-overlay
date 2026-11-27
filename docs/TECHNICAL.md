@@ -60,11 +60,12 @@ one unit is one pixel docked and two thirds of a pixel handheld.
 - **Art and atlases:** `python3 tools/crisp_skin.py build` renders each SVG
   element with librsvg at 1080p scale 1 and at 720p scale 2/3, packs the
   sprites into `assets/skins/<skin>-<height>.png`, and writes the skin blob
-  `assets/skins/sgpo-skins.bin` (72 panes, 4 materials, 4 textures) and the
+  `assets/skins/sgpo-skins.bin` (114 panes, 6 materials, 6 textures) and the
   element tables `src/skin_crisp.rs`. Every sprite's box in
   `assets/skins/<skin>.json` is a multiple of 3 units, which is 3 pixels at
   1080p and 2 at 720p, so one pane geometry covers whole pixels at both
-  heights. `crisp_skin.py check` fails when a generated file is stale.
+  heights. The compact Switch set instead rounds the SVG viewport to native pixels
+  and crops each layer at integer edges. `crisp_skin.py check` fails when a generated file is stale.
   Provenance: `assets/skins/PROVENANCE.md`.
 - **Placement:** a skin marked `crisp` ignores the placement's scale. Each
   frame the plugin reads the global matrix of the skin root's parent and sets
@@ -72,7 +73,7 @@ one unit is one pixel docked and two thirds of a pixel handheld.
   3 units on screen (`crates/sgpo-ui-cache-metadata/src/crisp.rs`), so every
   texel lands on one pixel wherever the game puts the HUD part. A parent that
   is rotated, mirrored or not yet computed gets the plain placement at scale
-  1. The log line `crisp root: …` records the numbers (at most 8 a boot).
+  1. The original Eden evidence recorded the transform; the shipped HUD update does not log it.
 - **Output height:** `nn::oe::GetOperationMode()` is asked at boot, at each
   match start and every 120 scene updates (`src/output.rs`). In handheld mode
   the `…@720` variant of the skin is active: the same geometry, the 720p
@@ -81,12 +82,11 @@ one unit is one pixel docked and two thirds of a pixel handheld.
   (light fill, dark glyph); nothing is rescaled. Stick caps move in whole
   output pixels.
 - **Size:** the pad is 294 x 222 units (the old one was 296 x 223) and the
-  GameCube pad 300 x 108 (was 301 x 105). It has that size in every
-  placement: in the compact HUD of matches with five to eight players the
-  old one was 269 wide, and in the root-layout placement 538 wide.
-- **Memory:** the four atlases are 1,204,224 bytes of pixels in the layout
-  the game loads (the old 36 BC7 textures were 2,572,288), and 76 KB in the
-  NRO (was 303 KB).
+  GameCube pad 300 x 108 (was 301 x 105). In the compact `p1_2` HUD only,
+  the Switch pad is 269 pixels wide docked and 179 handheld, at scale 1.
+  The root-layout Switch pad keeps the regular raster.
+- **Memory:** the six atlases occupy 1,818,624 bytes of pixels in the layout
+  the game loads (the old 36 BC7 textures were 2,572,288).
 
 ## How it renders
 

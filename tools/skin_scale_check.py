@@ -66,7 +66,7 @@ def skins(repo):
         crisp = re.search(r'crisp: true', body) is not None
         variant = re.search(r'handheld: Some', body) is not None
         out.append({'name': name, 'scale': 1.0 if crisp else parts_scale * root_scale, 'crisp': crisp,
-                    'heights': (720,) if name.endswith('@720') else (1080,) if variant else HEIGHTS,
+                    'heights': (720,) if name.endswith('@720') else (1080,) if variant or crisp else HEIGHTS,
                     'panes': set(tables[table])})
     return out
 
