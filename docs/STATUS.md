@@ -16,6 +16,33 @@ below. Each entry is as of its date.
   2026-10-31 (`ssbu-cpu-pilot-install/switch-ums-sgpo-v030/` and `-v020/`,
   both `installed_verified`).
 
+## Unreleased 0.5.0: the crisp gamepad, tested in Eden on 2026-11-27
+
+Build `08eeca2a` (release NRO SHA-256 `00e1adfd8dfa9057a42f1fad427fdefce8022796068be6165d6be72aae5fd17d`,
+249,856 bytes; the commits after it change documents and pictures only). Eden `e8dcc67326bd`, Smash 13.0.5,
+1x resolution, muted, with the 21 plugins of the operator's card (this plugin swapped in), TrainingRooms
+`dc5302f1` and its hardware bridge. One boot of the v0.4.0 release (`53f218c3…`) for the "before" frames and
+one of this build, both in Training with Mario and Link on Final Destination.
+
+- **What was seen:** the textured Switch-style pad and, pinned in `config.json`, the GameCube-style pad, docked
+  (1920 x 1080 frames) and handheld (1280 x 720 frames, switched with Eden's docked-mode button during the
+  match). Buttons, shoulder buttons, triggers and both sticks light and move.
+- **Pixel check:** in an unscaled frame, every pixel of the released pad that no other pane can cover was
+  compared with the committed atlas. Switch-style: 23,344 pixels at 1080p and 9,886 at 720p, all within 1 of
+  255. GameCube-style: 13,682 and 5,676 pixels, all equal. The pad's centre was at (150, −390) layout units in
+  both modes, on the 3-unit grid.
+- **The plugin's log:** `layout merge: … patched=3 already=0 skins=3 textures=4 skin_error=0` and
+  `crisp root: … output=1080 parent t=(-610,-420) s=(1,1) chain t=(-610,-420) s=(1,1) local=(760,30)
+  scale=(1,1)`, then `…@720 output=720 …` in handheld mode: the parent's global matrix and the pane chain agree.
+- **Frame rate:** Eden's `game_fps` over 20 s with the overlay shown was 31.6, 59.8 and 53.5 in three samples
+  and 29.7 and 59.6 with it hidden by `HIDE_TRAINING_GAMEPAD`, on a host that other emulators were loading
+  (load average 4 to 10): it followed the host, not the overlay.
+- **Sizes against v0.4.0:** NRO 454,656 → 249,856 bytes; `.bss` 4,096 → 4,096; resident 458,752 → 253,952;
+  texture bytes added to the HUD layout at load 2,572,288 → 1,204,224.
+- **Not tested:** a normal match; matches with five to eight players (the compact HUD, where the pad is now 294
+  units wide instead of 269); the root-layout placement (there the old pad was 538 wide and the new one is
+  294; that placement was not seen in Training); a real GameCube controller choosing its skin; a Switch.
+
 ## Tested on 2026-10-14 (v0.1.0 source)
 
 - **Switch:** Atmosphère 1.12.0 with hekate 6.5.4, the then-current Skyline

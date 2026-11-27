@@ -33,13 +33,60 @@ Built-in skin names:
 - `default_simple`: square-pane Switch/Pro/Joy-Con skin (`sgpo_pro_*` panes).
 - `default_simple_gamecube`: the same panes with non-GameCube controls omitted.
 - `minimal_debug`: an alias for `default_simple`.
-- `switch_pro_alt_builtin`: generated from RetroSpy's `switch-pro-alt` skin.
-  Renders only if the installed layout has the matching `sgpo_alt_*` panes.
-- `gamecube_tron_builtin`: generated from RetroSpy's `gamecube-tron` skin.
-  Renders only if the installed layout has the matching `sgpo_gct_*` panes.
+- `switch_pro_alt_builtin`: a textured Switch-style pad (`sgpo_p10_*` panes at
+  1080p output, `sgpo_p72_*` at 720p).
+- `gamecube_tron_builtin`: a textured GameCube-style pad in neon outlines
+  (`sgpo_g10_*` and `sgpo_g72_*` panes).
 
-The two RetroSpy-based skins need RetroSpy's skin folders when you generate the
-layout ([below](#optional-retrospy-skins)).
+The two textured skins are built into the NRO and merged into the layout at
+load ([Textured skins](#textured-skins-drawn-at-their-own-size)).
+
+## Textured skins: drawn at their own size
+
+Since 0.5.0 the two textured skins are the project's own vector art
+(`assets/skins/*.svg`), rasterised at exactly the size they are drawn: one
+RGBA8 atlas per skin for 1080p output (docked) and one for 720p (handheld).
+The layout space is 1920 x 1080 units with its origin at the screen centre, so
+one unit is one pixel docked and two thirds of a pixel handheld.
+
+- **Why:** up to v0.4.0 each skin texture was 3 to 13 times larger than the
+  area it was drawn in, with one mip level and a bilinear sampler. The Switch
+  pad was a 1280 x 968 texture drawn at 0.231 of its size (296 x 223 pixels at
+  1080p: 4.33 texels per pixel, 6.49 at 720p); a face button's 100 texels
+  landed on 23 pixels. A bilinear sampler reads four texels per pixel, so most
+  of each letter's texels were skipped and its edges broke up.
+  `python3 tools/skin_scale_check.py` prints the ratio for every pane and
+  fails unless each is exactly 1.
+- **Art and atlases:** `python3 tools/crisp_skin.py build` renders each SVG
+  element with librsvg at 1080p scale 1 and at 720p scale 2/3, packs the
+  sprites into `assets/skins/<skin>-<height>.png`, and writes the skin blob
+  `assets/skins/sgpo-skins.bin` (72 panes, 4 materials, 4 textures) and the
+  element tables `src/skin_crisp.rs`. Every sprite's box in
+  `assets/skins/<skin>.json` is a multiple of 3 units, which is 3 pixels at
+  1080p and 2 at 720p, so one pane geometry covers whole pixels at both
+  heights. `crisp_skin.py check` fails when a generated file is stale.
+  Provenance: `assets/skins/PROVENANCE.md`.
+- **Placement:** a skin marked `crisp` ignores the placement's scale. Each
+  frame the plugin reads the global matrix of the skin root's parent and sets
+  the root's scale to its inverse and its position to the nearest multiple of
+  3 units on screen (`crates/sgpo-ui-cache-metadata/src/crisp.rs`), so every
+  texel lands on one pixel wherever the game puts the HUD part. A parent that
+  is rotated, mirrored or not yet computed gets the plain placement at scale
+  1. The log line `crisp root: …` records the numbers (at most 8 a boot).
+- **Output height:** `nn::oe::GetOperationMode()` is asked at boot, at each
+  match start and every 120 scene updates (`src/output.rs`). In handheld mode
+  the `…@720` variant of the skin is active: the same geometry, the 720p
+  panes. The change goes through the ordinary skin swap.
+- **Press states:** a pressed control is its own sprite drawn over the pad
+  (light fill, dark glyph); nothing is rescaled. Stick caps move in whole
+  output pixels.
+- **Size:** the pad is 294 x 222 units (the old one was 296 x 223) and the
+  GameCube pad 300 x 108 (was 301 x 105). It has that size in every
+  placement: in the compact HUD of matches with five to eight players the
+  old one was 269 wide, and in the root-layout placement 538 wide.
+- **Memory:** the four atlases are 1,204,224 bytes of pixels in the layout
+  the game loads (the old 36 BC7 textures were 2,572,288), and 76 KB in the
+  NRO (was 303 KB).
 
 ## How it renders
 
@@ -68,10 +115,9 @@ records startup, the build ID, the Smash display version, the hook and guard
 results, the HUD capture and update status and the render path. It is
 rewritten at each boot.
 
-If the log says `non-draw HUD path could not find skin '…' pane 'sgpo_root'`,
-Smash is loading an unpatched `info_melee` layout; the next lines say so and
-point at `tools/sgpo_installer`. Regenerate and reinstall the layout (README,
-Install).
+If the log says `non-draw HUD path could not find skin '…' pane '…'`, the
+layout the game loaded has no such pane; the `layout merge:` lines say what
+the merge did at load (ARCropolis is required for it).
 
 ## Build ID and tests
 
@@ -86,8 +132,14 @@ Host tests:
 ```sh
 cargo test --manifest-path crates/sgpo-ui-cache-metadata/Cargo.toml
 cargo test --manifest-path crates/sgpo-final-input/Cargo.toml
+cargo test --manifest-path crates/sgpo-layout-merge/Cargo.toml
 cargo test --manifest-path tools/sgpo_installer/Cargo.toml
+python3 -m unittest discover -s tools/tests -t .
 ```
+
+The merge crate's tests against the real 13.0.5 layout are skipped unless
+`SGPO_STOCK_INFO_MELEE` names an extracted `layout.arc` (the file stays out of
+the repository).
 
 Host `cargo clippy` on the plugin crate itself fails on stable Rust because
 `nnsdk` uses `#![feature]`; use `cargo skyline clippy`.
@@ -153,17 +205,18 @@ The older Python scripts (`tools/patch_info_melee_layout.py`,
 `tools/stage_arcropolis_layout.py`) remain as reference tooling. See
 [release-bundle-strategy](release-bundle-strategy.md) for the bundle plan.
 
-## Optional RetroSpy skins
+## RetroSpy skin conversion (legacy tooling)
 
 ```sh
 cargo run --manifest-path tools/sgpo_installer/Cargo.toml -- --force --include-all-presets
 ```
 
-This builds `switch_pro_alt_builtin` and `gamecube_tron_builtin` into the same
-layout. Point `--switch-pro-alt-dir` and `--gamecube-tron-dir` at RetroSpy's
-`skins/switch-pro-alt` and `skins/gamecube-tron` folders. Generated textures
-default to `--texture-format bc7-srgb`; `rgba8-srgb` is available for
-diagnosing compression artifacts at the cost of a larger layout.
+This converts RetroSpy's `skins/switch-pro-alt` and `skins/gamecube-tron`
+folders (`--switch-pro-alt-dir`, `--gamecube-tron-dir`) into `sgpo_alt_*` and
+`sgpo_gct_*` panes in a patched layout. Up to v0.4.0 the two textured skins
+were drawn from those panes. Since 0.5.0 the plugin no longer draws them; the
+converter remains for layouts made with it, and `tools/skin_blob.py` extracts
+a skin blob from such a layout for the merge crate's parity tests.
 
 ## Skin model
 
@@ -171,12 +224,25 @@ The renderer is skin-driven and does not create or decode PNGs at runtime.
 Each skin is a Rust table of `SkinElement` entries that map a logical
 `ControlId` to an existing named Smash UI pane, with base position, size,
 released/pressed alpha and scale, and an optional stick movement range
-(`src/skin.rs`). PNG conversion, texture packing and pane injection happen on
-the PC. See [skin-converter-notes](skin-converter-notes.md).
+(`src/skin.rs`; the textured skins' tables are generated into
+`src/skin_crisp.rs`). Rasterising, texture packing and the skin blob are made
+on the PC by `tools/crisp_skin.py`; the panes are added to the layout at
+load. See [skin-converter-notes](skin-converter-notes.md) for the older
+converter.
 
 ## Clips in the README
 
-Both clips were recorded with Eden's recorder at 12 fps and 640 pixels wide,
+The Training clip and the before/after pictures at the top of the README
+(2026-11-27) were taken from Eden's own window at the game's output size: the
+render window fullscreen on a 1920 x 1080 display for docked mode, and reset
+to 1280 x 720 after switching Eden to handheld mode, so one game pixel is one
+captured pixel. The clip is the display recorded at 1920 x 1080 and encoded
+to H.264 at 30 fps; the pictures are PNG window grabs, cropped and enlarged
+by a whole factor without smoothing. `docs/media/gamepad-training.png` is an
+unscaled crop of the same scene. What was tested is in [STATUS](STATUS.md).
+
+Older note, moved here on 2026-11-13, about the two clips the README had
+then: both clips were recorded with Eden's recorder at 12 fps and 640 pixels wide,
 6 s each (73 frames), in Eden `9a5d704c9c` with Smash 13.0.5 and the
 `switch_pro_alt_builtin` skin; a default install shows the square-pane
 `default_simple` skin in the same place. The Training clip (2026-10-28, commit
@@ -184,8 +250,9 @@ Both clips were recorded with Eden's recorder at 12 fps and 640 pixels wide,
 tested Switch, with `libnro_hook.nro` and `libparam_hook.nro` in the plugin
 folder, as on the Switch; in the v0.1.3 validation that Training Modpack
 build had faulted at boot in Eden (`training_modpack+0x59c08`, v0.1.3
-`manifest.json`). Cropped stills of the same scenes are in
-`docs/media/gamepad-training.png` and `docs/media/gamepad-match.png`.
+`manifest.json`). A cropped still of that match scene is in
+`docs/media/gamepad-match.png` (the Training still was replaced on
+2026-11-27, above).
 
 ## Agent files and constraints
 

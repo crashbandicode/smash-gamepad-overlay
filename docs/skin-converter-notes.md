@@ -9,8 +9,9 @@ Do not make the Skyline plugin parse arbitrary PNGs or build full UI assets at r
 - `default_simple`: active square-based Switch/Pro/Joy-Con skin that uses the patched `sgpo_pro_*` panes.
 - `default_simple_gamecube`: square-based GameCube skin that reuses the same patched panes while omitting controls the GameCube controller does not have.
 - `minimal_debug`: compatibility alias for `default_simple`.
-- `switch_pro_alt_builtin`: generated-asset skin that mirrors RetroSpy's `switch-pro-alt` Switch layout. It records pane names, dimensions, positions, alpha states, stick movement ranges, whether a source image was named (`has_asset_metadata`, the only image metadata kept at runtime), and the static `background.png` shell, but it only works when matching panes/assets exist in the patched layout.
-- `gamecube_tron_builtin`: generated-asset skin that mirrors RetroSpy's `gamecube-tron` layout. It uses `sgpo_gct_*` panes and the same runtime renderer/config mechanism as `switch_pro_alt_builtin`.
+- `switch_pro_alt_builtin` and `gamecube_tron_builtin`: the textured skins. Since 0.5.0 they are the project's own vector art (`assets/skins/*.svg`), rasterised by `tools/crisp_skin.py` at exactly the size they are drawn and merged into the layout at load (`docs/TECHNICAL.md`, "Textured skins"). Up to v0.4.0 they were made by the converter below from RetroSpy's `switch-pro-alt` and `gamecube-tron` skins (`sgpo_alt_*` and `sgpo_gct_*` panes); that table is kept as `tools/tests/fixtures/skin_pre_0_5.rs` for the analyzer's tests.
+
+The rest of this page describes that converter. It is legacy tooling: the plugin no longer draws the panes it makes.
 
 ## Converter Flow
 
