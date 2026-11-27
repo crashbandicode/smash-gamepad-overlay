@@ -76,7 +76,8 @@ one unit is one pixel docked and two thirds of a pixel handheld.
   1. The original Eden evidence recorded the transform; the shipped HUD update does not log it.
 - **Output height:** `nn::oe::GetOperationMode()` is asked at boot, at each
   match start and every 120 scene updates (`src/output.rs`). In handheld mode
-  the `…@720` variant of the skin is active: the same geometry, the 720p
+  the `…@720` variant of the skin is active: the same geometry (the compact
+  Switch set has its own table for each height), the 720p
   panes. The change goes through the ordinary skin swap.
 - **Press states:** a pressed control is its own sprite drawn over the pad
   (light fill, dark glyph); nothing is rescaled. Stick caps move in whole
