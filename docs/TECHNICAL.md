@@ -61,6 +61,25 @@ Modpack's NRO by file name; otherwise it hooked `Layout::Draw` and drew into
 the root `info_melee` layout (bottom right, full size). The path choice was
 removed on 2026-11-05 ([STATUS](STATUS.md)).
 
+## Hooks use no heap
+
+The plugin starts no thread: after boot, all of it runs inside game hooks, on
+whichever game thread calls them. None of it uses the heap or std's file
+calls (which build a C string on the heap for every path):
+
+- A log line is formatted into a buffer on the stack (cut at 640 bytes) and
+  appended through `nn::fs` (`src/logger.rs`, `src/sdfile.rs`).
+- The skin config is read into a 4,096-byte stack buffer and parsed in place
+  at match start; the hide flag is checked through `nn::fs`.
+- `tools/tests/test_hook_paths.py` fails on an allocating construct anywhere
+  in `src/` outside its short list of boot-only lines.
+- The plugin's allocator counts allocations made by a thread while it is
+  inside a hook; every `ui cache` log line ends with
+  `hook_heap_allocations=`, which must stay 0.
+
+The pane finalizer and the routines that use cached panes still share a flag
+each side waits for (`pane_lifetime::acquire_flag`); that is unchanged here.
+
 ## Runtime log
 
 `sd:/smash-gamepad-overlay.log` (in Eden, `<eden>/sdmc/smash-gamepad-overlay.log`)

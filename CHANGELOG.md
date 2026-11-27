@@ -1,5 +1,12 @@
 # Release history
 
+## Unreleased
+
+- **No heap use inside hooks.** The log, the skin config read at match start and the hide-flag check no longer
+  allocate or go through std's file calls. The log reports `hook_heap_allocations=`, which must stay 0.
+- Nothing changes on screen. Log lines longer than 640 bytes are cut, and only the first 4,096 bytes of
+  `config.json` are read.
+
 ## v0.4.0
 
 smash-gamepad-overlay v0.4.0 (2026-11-18) shows P1’s controller in the HUD for players and capture-card recordings.
