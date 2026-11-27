@@ -12,7 +12,7 @@
 
 mod skins;
 
-pub use skins::{dic_matches, SkinBlob, SkinScratch, MAX_SKINS, MAX_TEXTURES};
+pub use skins::{dic_matches, SkinBlob, SkinScratch, MAX_SKINS, MAX_SKIN_PANES, MAX_TEXTURES};
 use skins::BntxPlan;
 
 pub const LAYOUT_PATH: &str = "ui/layout/info/info_melee/info_melee/layout.arc";
@@ -183,9 +183,10 @@ impl Error {
 pub struct Merged {
     /// The archive's new length.
     pub len: usize,
-    /// Layouts that received the panes.
+    /// Layouts that received the default panes.
     pub patched: u8,
-    /// Layouts that already had all of them (an older patched `layout.arc` still installed as a mod).
+    /// Layouts that already had the default panes (an older patched `layout.arc` still installed as a mod). Such a
+    /// layout still receives the textured skins when it has none of their panes.
     pub already: u8,
     /// Layouts that also received the textured skins' panes and materials.
     pub skins: u8,
@@ -324,7 +325,10 @@ fn read_sarc(d: &[u8], members: &mut [Member; MAX_MEMBERS]) -> Result<Sarc, Erro
 #[derive(Clone, Copy)]
 struct Plan {
     member: usize,
-    /// Offset (within the member) of RootPane's closing `pae1`: the new block goes there, as its last child.
+    /// True when the layout already has `sgpo_root` and the default panes and only the skins' panes are added.
+    skins_only: bool,
+    /// Offset (within the member) of the `pae1` the new sections go before: RootPane's closing one (the new block
+    /// becomes its last child), or `sgpo_root`'s when only the skins are added.
     insert_at: usize,
     root_pane: usize,
     marker: usize,
@@ -351,7 +355,12 @@ struct SkinPlan {
 
 impl Plan {
     fn panes(&self) -> usize {
-        PAN1_LEN + 8 + PANE_SPECS.len() * self.marker_len + self.skin.map_or(0, |s| s.pics) + 8
+        let skin_pics = self.skin.map_or(0, |s| s.pics);
+        if self.skins_only {
+            skin_pics
+        } else {
+            PAN1_LEN + 8 + PANE_SPECS.len() * self.marker_len + skin_pics + 8
+        }
     }
 
     fn extra(&self) -> usize {
@@ -374,7 +383,11 @@ fn skin_plan(
     }
     let txl_count = u16_at(flyt, txl_at + 8).ok_or(e)? as usize;
     let mat_count = u16_at(flyt, mat_at + 8).ok_or(e)? as usize;
-    if txl_count + s.count > 0x7FFF || mat_count + s.count > 0x7FFF || 12 + 4 * txl_count > txl_len || 12 + 4 * mat_count > mat_len {
+    if txl_count + s.textures > 0x7FFF
+        || mat_count + s.mats > 0x7FFF
+        || 12 + 4 * txl_count > txl_len
+        || 12 + 4 * mat_count > mat_len
+    {
         return Err(e);
     }
     let txl = &flyt[txl_at..txl_at + txl_len];
@@ -383,7 +396,7 @@ fn skin_plan(
         let start = 12 + u32_at(txl, 12 + 4 * i).ok_or(e)? as usize;
         let name = txl.get(start..).ok_or(e)?;
         let name = &name[..name.iter().position(|b| *b == 0).ok_or(e)?];
-        if (0..s.count).any(|k| s.name(k) == name) {
+        if (0..s.textures).any(|k| s.name(k) == name) {
             return Err(e);
         }
         names_end = names_end.max(start + name.len() + 1);
@@ -393,8 +406,7 @@ fn skin_plan(
             return Err(e);
         }
     }
-    let names: usize = (0..s.count).map(|k| s.name(k).len() + 1).sum();
-    let txl_new = (names_end + 4 * s.count + names).next_multiple_of(4).max(txl_len + 4 * s.count);
+    let txl_new = (names_end + 4 * s.textures + s.names_len()).next_multiple_of(4).max(txl_len + 4 * s.textures);
     Ok(SkinPlan {
         txl_at,
         txl_len,
@@ -404,8 +416,8 @@ fn skin_plan(
         mat_at,
         mat_len,
         mat_count,
-        pics: s.count * s.pic_len,
-        mats: s.count * (4 + s.mat_len),
+        pics: s.pics * s.pic_len,
+        mats: s.mats * (4 + s.mat_len),
     })
 }
 
@@ -442,12 +454,15 @@ fn sections(flyt: &[u8], who: &'static str, mut f: impl FnMut(usize, &[u8])) -> 
 fn plan(flyt: &[u8], member: usize, target: &Target, skins: Option<&SkinBlob>) -> Result<Option<Plan>, Error> {
     let who = target.member;
     let wanted = |name: &[u8]| name == SGPO_ROOT.as_bytes() || PANE_SPECS.iter().any(|s| s.name.as_bytes() == name);
-    let skin_pane = |name: &[u8]| skins.is_some_and(|s| (0..s.count).any(|k| s.pane_name(k) == name));
+    let skin_pane = |name: &[u8]| skins.is_some_and(|s| (0..s.pics).any(|k| s.pane_name(k) == name));
     let (mut present, mut skin_present, mut depth) = (0usize, 0usize, 0i32);
     let (mut root_pane, mut root_depth, mut after_root, mut insert_at) = (None, 0i32, false, None);
+    // `sgpo_root`'s own child block, for a layout that already has the default panes: the skins' panes go at its end.
+    let (mut sgpo_depth, mut after_sgpo, mut sgpo_open, mut sgpo_insert) = (0i32, false, false, None);
     let (mut marker, mut source, mut txl, mut mat) = (None, None, None, None);
     sections(flyt, who, |off, s| {
         let magic = &s[0..4];
+        let (mut is_root, mut is_sgpo) = (false, false);
         if magic == b"txl1" && txl.is_none() {
             txl = Some((off, s.len()));
         }
@@ -458,6 +473,9 @@ fn plan(flyt: &[u8], member: usize, target: &Target, skins: Option<&SkinBlob>) -
             depth -= 1;
             if root_pane.is_some() && insert_at.is_none() && depth == root_depth {
                 insert_at = Some(off);
+            }
+            if sgpo_open && sgpo_insert.is_none() && depth == sgpo_depth {
+                sgpo_insert = Some(off);
             }
         }
         if let Some(name) = pane_name(s) {
@@ -470,8 +488,9 @@ fn plan(flyt: &[u8], member: usize, target: &Target, skins: Option<&SkinBlob>) -
             if name == b"RootPane" && magic == b"pan1" && root_pane.is_none() {
                 root_pane = Some((off, s.len()));
                 root_depth = depth;
-                after_root = true;
-                return;
+                is_root = true;
+            } else if name == SGPO_ROOT.as_bytes() && magic == b"pan1" && !sgpo_open {
+                is_sgpo = true;
             }
             if name == target.marker_template.as_bytes() && marker.is_none() {
                 marker = Some((off, s.len(), magic == b"pic1"));
@@ -484,16 +503,51 @@ fn plan(flyt: &[u8], member: usize, target: &Target, skins: Option<&SkinBlob>) -
             if after_root {
                 root_depth = depth;
             }
+            if after_sgpo {
+                sgpo_depth = depth;
+                sgpo_open = true;
+            }
             depth += 1;
         }
-        after_root = false;
+        after_root = is_root;
+        after_sgpo = is_sgpo;
     })?;
-    if present == PANE_SPECS.len() + 1 {
-        return Ok(None);
+    let has_defaults = present == PANE_SPECS.len() + 1;
+    let Some(blob) = skins.filter(|s| !has_defaults || skin_present != s.pics) else {
+        // No skins to add: either the layout has everything, or only the default panes are in question.
+        if has_defaults {
+            return Ok(None);
+        }
+        if present != 0 {
+            return Err(Error::PartialPatch(who));
+        }
+        return full_plan(member, target, root_pane, insert_at, marker, source, None);
+    };
+    if has_defaults && skin_present == 0 {
+        // An older patched layout: its default panes stay as they are, and the skins join them.
+        let insert_at = sgpo_insert.ok_or(Error::PartialPatch(who))?;
+        let skin = Some(skin_plan(flyt, who, txl, mat, insert_at, blob)?);
+        return Ok(Some(Plan { member, skins_only: true, insert_at, root_pane: 0, marker: 0, marker_len: 0, material: None, skin }));
     }
     if present != 0 || skin_present != 0 {
         return Err(Error::PartialPatch(who));
     }
+    let at = insert_at.ok_or(Error::NoRootPane(who))?;
+    let skin = Some(skin_plan(flyt, who, txl, mat, at, blob)?);
+    full_plan(member, target, root_pane, insert_at, marker, source, skin)
+}
+
+/// The plan for a layout with none of SGPO's panes: `sgpo_root` and its panes become RootPane's last child.
+fn full_plan(
+    member: usize,
+    target: &Target,
+    root_pane: Option<(usize, usize)>,
+    insert_at: Option<usize>,
+    marker: Option<(usize, usize, bool)>,
+    source: Option<Option<u16>>,
+    skin: Option<SkinPlan>,
+) -> Result<Option<Plan>, Error> {
+    let who = target.member;
     let (root_pane, root_len) = root_pane.ok_or(Error::NoRootPane(who))?;
     let insert_at = insert_at.ok_or(Error::NoRootPane(who))?;
     let (marker, marker_len, is_pic) = marker.ok_or(Error::TemplateMissing(who))?;
@@ -504,8 +558,7 @@ fn plan(flyt: &[u8], member: usize, target: &Target, skins: Option<&SkinBlob>) -
         None => None,
         Some(_) => Some(source.flatten().ok_or(Error::MaterialMissing(who))?),
     };
-    let skin = skins.map(|s| skin_plan(flyt, who, txl, mat, insert_at, s)).transpose()?;
-    Ok(Some(Plan { member, insert_at, root_pane, marker, marker_len, material, skin }))
+    Ok(Some(Plan { member, skins_only: false, insert_at, root_pane, marker, marker_len, material, skin }))
 }
 
 fn set_pane(section: &mut [u8], name: &str, pos: (f32, f32, f32), size: (f32, f32)) {
@@ -542,36 +595,41 @@ fn splice(
     let mut len = old_len + p.panes();
     flyt.copy_within(p.insert_at..old_len, p.insert_at + p.panes());
     let mut w = p.insert_at;
-    flyt[w..w + PAN1_LEN].copy_from_slice(root);
-    set_pane(&mut flyt[w..w + PAN1_LEN], SGPO_ROOT, SGPO_ROOT_POS, SGPO_ROOT_SIZE);
-    w += PAN1_LEN;
-    flyt[w..w + 4].copy_from_slice(b"pas1");
-    put_u32(flyt, w + 4, 8);
-    w += 8;
-    for spec in &PANE_SPECS {
-        let s = &mut flyt[w..w + p.marker_len];
-        s.copy_from_slice(&marker[..p.marker_len]);
-        set_pane(s, spec.name, (spec.x, spec.y, 0.0), (spec.width, spec.height));
-        if let Some(material) = p.material {
-            put_u16(s, PIC1_MATERIAL, material);
+    let mut added = 0u16;
+    if !p.skins_only {
+        flyt[w..w + PAN1_LEN].copy_from_slice(root);
+        set_pane(&mut flyt[w..w + PAN1_LEN], SGPO_ROOT, SGPO_ROOT_POS, SGPO_ROOT_SIZE);
+        w += PAN1_LEN;
+        flyt[w..w + 4].copy_from_slice(b"pas1");
+        put_u32(flyt, w + 4, 8);
+        w += 8;
+        for spec in &PANE_SPECS {
+            let s = &mut flyt[w..w + p.marker_len];
+            s.copy_from_slice(&marker[..p.marker_len]);
+            set_pane(s, spec.name, (spec.x, spec.y, 0.0), (spec.width, spec.height));
+            if let Some(material) = p.material {
+                put_u16(s, PIC1_MATERIAL, material);
+            }
+            w += p.marker_len;
         }
-        w += p.marker_len;
+        added = CHILD_SECTIONS;
     }
     let skin = p.skin.zip(skins);
-    if let Some((_, s)) = skin {
-        for k in 0..s.count {
+    if let Some((sp, s)) = skin {
+        for k in 0..s.pics {
             flyt[w..w + s.pic_len].copy_from_slice(s.pic(k));
-            put_u16(flyt, w + PIC1_MATERIAL, (p.skin.map_or(0, |sp| sp.mat_count) + k) as u16);
+            put_u16(flyt, w + PIC1_MATERIAL, (sp.mat_count + s.pic_material(k)) as u16);
             w += s.pic_len;
         }
     }
-    flyt[w..w + 4].copy_from_slice(b"pae1");
-    put_u32(flyt, w + 4, 8);
-    let mut added = CHILD_SECTIONS;
+    if !p.skins_only {
+        flyt[w..w + 4].copy_from_slice(b"pae1");
+        put_u32(flyt, w + 4, 8);
+    }
     if let Some((sp, s)) = skin {
-        added += s.count as u16;
-        let grow = 4 * s.count;
+        added += s.pics as u16;
         // mat1 (before the panes): the offset table grows, the materials go at the section's end.
+        let grow = 4 * s.mats;
         let table = sp.mat_at + 12 + 4 * sp.mat_count;
         flyt.copy_within(table..len, table + grow);
         len += grow;
@@ -580,18 +638,19 @@ fn splice(
             put_u32(flyt, at, u32_at(flyt, at).unwrap_or(0) + grow as u32);
         }
         let end = sp.mat_at + sp.mat_len + grow;
-        let mats = s.count * s.mat_len;
+        let mats = s.mats * s.mat_len;
         flyt.copy_within(end..len, end + mats);
         len += mats;
-        for k in 0..s.count {
+        for k in 0..s.mats {
             put_u32(flyt, table + 4 * k, (sp.mat_len + grow + k * s.mat_len) as u32);
             let at = end + k * s.mat_len;
             flyt[at..at + s.mat_len].copy_from_slice(s.mat(k));
-            put_u16(flyt, at + s.texmap, (sp.txl_count + k) as u16);
+            put_u16(flyt, at + s.texmap, (sp.txl_count + s.mat_texture(k)) as u16);
         }
         put_u32(flyt, sp.mat_at + 4, (sp.mat_len + grow + mats) as u32);
-        put_u16(flyt, sp.mat_at + 8, (sp.mat_count + s.count) as u16);
+        put_u16(flyt, sp.mat_at + 8, (sp.mat_count + s.mats) as u16);
         // txl1 (before mat1): the offset table grows, the names go after the last name.
+        let grow = 4 * s.textures;
         let table = sp.txl_at + 12 + 4 * sp.txl_count;
         flyt.copy_within(table..len, table + grow);
         len += grow;
@@ -605,14 +664,14 @@ fn splice(
         len += more;
         let mut at = sp.txl_at + sp.names_end + grow;
         flyt[at..sp.txl_at + sp.txl_new].fill(0);
-        for k in 0..s.count {
+        for k in 0..s.textures {
             put_u32(flyt, table + 4 * k, (at - sp.txl_at - 12) as u32);
             let name = s.name(k);
             flyt[at..at + name.len()].copy_from_slice(name);
             at += name.len() + 1;
         }
         put_u32(flyt, sp.txl_at + 4, sp.txl_new as u32);
-        put_u16(flyt, sp.txl_at + 8, (sp.txl_count + s.count) as u16);
+        put_u16(flyt, sp.txl_at + 8, (sp.txl_count + s.textures) as u16);
     }
     debug_assert_eq!(len, old_len + extra);
     let sections = u16_at(flyt, 0x10).unwrap_or(0).saturating_add(added);
@@ -652,7 +711,7 @@ fn plan_all(d: &[u8], sarc: &Sarc, members: &[Member], skins: Option<&SkinBlob>)
         let index = find(target.member)?;
         let m = members[index];
         *slot = plan(&d[m.start()..m.end()], index, target, skins)?;
-        already += u8::from(slot.is_none());
+        already += u8::from(slot.is_none_or(|p| p.skins_only));
     }
     let bntx = match skins {
         Some(s) if plans.iter().any(Option::is_some) => {
@@ -720,7 +779,7 @@ fn merge(
     let mut roots = [[0u8; PAN1_LEN]; 3];
     let mut markers = [[0u8; MAX_TEMPLATE]; 3];
     for (k, p) in plans.iter().enumerate() {
-        if let Some(p) = p {
+        if let Some(p) = p.filter(|p| !p.skins_only) {
             let base = members[p.member].start();
             roots[k].copy_from_slice(&buf[base + p.root_pane..base + p.root_pane + PAN1_LEN]);
             markers[k][..p.marker_len].copy_from_slice(&buf[base + p.marker..base + p.marker + p.marker_len]);
@@ -753,8 +812,8 @@ fn merge(
         put_u32(buf, node + 12, (start + m.len() + grow(i)) as u32);
     }
     put_u32(buf, 0x08, new_len as u32);
-    let patched = plans.iter().flatten().count() as u8;
+    let patched = plans.iter().flatten().filter(|p| !p.skins_only).count() as u8;
     let skinned = plans.iter().flatten().filter(|p| p.skin.is_some()).count() as u8;
-    let textures = if bntx.is_some() { offered.map_or(0, |s| s.count as u16) } else { 0 };
+    let textures = if bntx.is_some() { offered.map_or(0, |s| s.textures as u16) } else { 0 };
     Ok(Merged { len: new_len, patched, already, skins: skinned, textures, skin_error })
 }

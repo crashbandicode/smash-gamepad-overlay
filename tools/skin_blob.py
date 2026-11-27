@@ -1,20 +1,21 @@
-"""Build `sgpo-skins.bin`, the textured RetroSpy skins the plugin's layout merge adds at load, from an `info_melee`
-layout.arc that `tools/sgpo_installer` patched with those skins.
+"""Extract a skin blob from an `info_melee` layout.arc that `tools/sgpo_installer` patched with RetroSpy skins
+(the pre-0.5 textured skins). The plugin's own skins are built by `tools/crisp_skin.py`; this tool stays for
+layouts made with the installer and for the merge crate's parity tests against such a layout.
 
-Only SGPO's own data is taken: its texture names, the 36 skin `pic1` panes and `mat1` materials (indices made
+Only SGPO's own data is taken: its texture names, the skin `pic1` panes and `mat1` materials (indices made
 relative), the textures' BRTI fields (pointers cleared) and their pixel data (zlib). Nothing of Nintendo's is copied.
-The output is a build input (`SGPO_SKIN_BLOB`), not a repository file.
+The output is a build or test input (`SGPO_SKIN_BLOB`), not a repository file.
 
     python3 tools/skin_blob.py <patched layout.arc> <out sgpo-skins.bin>
 
-Format (little-endian), read by `crates/sgpo-layout-merge` (`SkinBlob`):
-    0x00 b"SGPOSKN1"
-    0x08 u16 count, u16 pic_len, u16 mat_len, u16 mat_texmap_offset
-    0x10 u32 data_len, u32 zlib_len, u32 data_align, u32 0
-    0x20 count * 32-byte NUL-padded texture names (also the txl1 names)
-         count * pic_len  pic1 sections, material index = k
-         count * mat_len  mat1 entries, first texmap's txl index = k
-         count * 0xA0     BRTI headers, size and pointer fields zero
+Format (little-endian), read by `crates/sgpo-layout-merge` (`SkinBlob`); here pics = mats = textures:
+    0x00 b"SGPOSKN2"
+    0x08 u16 pics, u16 pic_len, u16 mat_len, u16 mat_texmap_offset
+    0x10 u32 data_len, u32 zlib_len, u32 data_align, u16 mats, u16 textures
+    0x20 textures * 32-byte NUL-padded texture names (also the txl1 names)
+         pics * pic_len   pic1 sections; the u16 at 0x64 is the material's index within the blob
+         mats * mat_len   mat1 entries; the u16 at mat_texmap_offset is the texture's index within the blob
+         textures * 0xA0  BRTI headers, size and pointer fields zero
          zlib_len         zlib stream of the pixel data, each texture at the next data_align boundary
 """
 import struct
@@ -114,9 +115,9 @@ def main(src, dst):
         datas += bytes(-len(datas) % align)
         datas += b[q(q(t + 0x70)):q(q(t + 0x70)) + size]
     z = zlib.compress(bytes(datas), 9)
-    out = bytearray(b'SGPOSKN1')
-    out += struct.pack('<HHHH', len(names), len(pics[0]), len(mats[0]), texmap)
-    out += struct.pack('<IIII', len(datas), len(z), align, 0)
+    out = bytearray(b'SGPOSKN2')
+    out += struct.pack('<HHHH', len(pics), len(pics[0]), len(mats[0]), texmap)
+    out += struct.pack('<IIIHH', len(datas), len(z), align, len(mats), len(names))
     for name in names:
         assert len(name) < 32
         out += name + bytes(32 - len(name))

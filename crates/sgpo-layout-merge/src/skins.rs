@@ -1,8 +1,9 @@
-//! The textured RetroSpy skins (`switch_pro_alt_builtin`, `gamecube_tron_builtin`): their textures, appended to the
+//! The textured skins (`switch_pro_alt_builtin`, `gamecube_tron_builtin`): their textures, appended to the
 //! archive's `timg/__Combined.bntx` in place, the way `tools/sgpo_installer` (Toolbox-Cli's `append_texture`) appends
-//! them on the PC. The panes and materials that use them are added with SGPO's other panes (`lib.rs`).
+//! textures on the PC. The panes and materials that use them are added with SGPO's other panes (`lib.rs`).
 //!
-//! The skins come from a blob built by `tools/skin_blob.py` and embedded in the plugin: SGPO's texture names, pic1
+//! The skins come from a blob built by `tools/crisp_skin.py` from the project's own art and embedded in the plugin
+//! (`tools/skin_blob.py` extracts the same format from an installer-patched layout): SGPO's texture names, pic1
 //! panes, mat1 materials, BRTI headers and zlib pixel data, and nothing of Nintendo's.
 
 use miniz_oxide::inflate::core::inflate_flags::{TINFL_FLAG_PARSE_ZLIB_HEADER, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF};
@@ -11,7 +12,7 @@ use miniz_oxide::inflate::TINFLStatus;
 
 use crate::{put_u16, put_u32, u16_at, u32_at, Error, MAX_TEMPLATE, PIC1_MATERIAL};
 
-const MAGIC: &[u8; 8] = b"SGPOSKN1";
+const MAGIC: &[u8; 8] = b"SGPOSKN2";
 const NAME_SLOT: usize = 32;
 pub(crate) const BRTI_LEN: usize = 0xA0;
 const BRTI_STRIDE: usize = 0x2A8;
@@ -22,8 +23,10 @@ const RLT_LEN: usize = 0x10 + 2 * 24 + 8 * 8;
 const DATA_ALIGN: usize = 0x1000;
 /// Most textures a merged BNTX may hold: the canonical relocation table counts the texture pointers in a `u8`.
 pub const MAX_TEXTURES: usize = 255;
-/// Most skin textures a blob may carry.
+/// Most skin textures, and materials, a blob may carry.
 pub const MAX_SKINS: usize = 64;
+/// Most skin panes a blob may carry.
+pub const MAX_SKIN_PANES: usize = 128;
 
 fn u64_at(d: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(d.get(at..at.checked_add(8)?)?.try_into().ok()?))
@@ -40,18 +43,22 @@ const fn str_size(len: usize) -> usize {
     2 + (len + 2) / 2 * 2
 }
 
-/// The embedded skins, checked once by [`SkinBlob::parse`].
+/// The embedded skins, checked once by [`SkinBlob::parse`]. Several panes may share one material (they show
+/// different rectangles of one atlas), and each material names one texture.
 #[derive(Clone, Copy)]
 pub struct SkinBlob<'a> {
-    pub count: usize,
+    /// Skin panes (`pic1`).
+    pub pics: usize,
+    pub mats: usize,
+    pub textures: usize,
     pub pic_len: usize,
     pub mat_len: usize,
     pub texmap: usize,
     pub data_len: usize,
     pub align: usize,
     names: &'a [u8],
-    pics: &'a [u8],
-    mats: &'a [u8],
+    pic_data: &'a [u8],
+    mat_data: &'a [u8],
     brtis: &'a [u8],
     zlib: &'a [u8],
 }
@@ -61,14 +68,18 @@ impl<'a> SkinBlob<'a> {
         if b.get(0..8)? != MAGIC {
             return None;
         }
-        let count = u16_at(b, 8)? as usize;
+        let pics = u16_at(b, 8)? as usize;
         let pic_len = u16_at(b, 10)? as usize;
         let mat_len = u16_at(b, 12)? as usize;
         let texmap = u16_at(b, 14)? as usize;
         let data_len = u32_at(b, 16)? as usize;
         let zlib_len = u32_at(b, 20)? as usize;
         let align = u32_at(b, 24)? as usize;
-        let ok = (1..=MAX_SKINS).contains(&count)
+        let mats = u16_at(b, 28)? as usize;
+        let textures = u16_at(b, 30)? as usize;
+        let ok = (1..=MAX_SKIN_PANES).contains(&pics)
+            && (1..=MAX_SKINS).contains(&mats)
+            && (1..=MAX_SKINS).contains(&textures)
             && (PIC1_MATERIAL + 2..=MAX_TEMPLATE).contains(&pic_len)
             && pic_len.is_multiple_of(4)
             && mat_len.is_multiple_of(4)
@@ -84,20 +95,29 @@ impl<'a> SkinBlob<'a> {
             at += n;
             Some(s)
         };
-        let names = take(count * NAME_SLOT)?;
-        let pics = take(count * pic_len)?;
-        let mats = take(count * mat_len)?;
-        let brtis = take(count * BRTI_LEN)?;
+        let names = take(textures * NAME_SLOT)?;
+        let pic_data = take(pics * pic_len)?;
+        let mat_data = take(mats * mat_len)?;
+        let brtis = take(textures * BRTI_LEN)?;
         let zlib = take(zlib_len)?;
-        let blob = SkinBlob { count, pic_len, mat_len, texmap, data_len, align, names, pics, mats, brtis, zlib };
-        let mut laid = 0usize;
-        for k in 0..count {
-            let name = blob.name(k);
+        let blob =
+            SkinBlob { pics, mats, textures, pic_len, mat_len, texmap, data_len, align, names, pic_data, mat_data, brtis, zlib };
+        for k in 0..pics {
             let pic = blob.pic(k);
-            if name.len() <= 9 || !name.starts_with(b"tex_sgpo_") || name.len() >= NAME_SLOT {
+            if pic.get(0..4)? != b"pic1" || u32_at(pic, 4)? as usize != pic_len || blob.pane_name(k).is_empty() {
                 return None;
             }
-            if pic.get(0..4)? != b"pic1" || u32_at(pic, 4)? as usize != pic_len || blob.pane_name(k).is_empty() {
+            if blob.pic_material(k) >= mats {
+                return None;
+            }
+        }
+        if (0..mats).any(|k| blob.mat_texture(k) >= textures) {
+            return None;
+        }
+        let mut laid = 0usize;
+        for k in 0..textures {
+            let name = blob.name(k);
+            if name.len() <= 9 || !name.starts_with(b"tex_sgpo_") || name.len() >= NAME_SLOT {
                 return None;
             }
             if blob.brti(k).get(0..4)? != b"BRTI" || blob.image_size(k) == 0 {
@@ -108,23 +128,34 @@ impl<'a> SkinBlob<'a> {
         (laid == data_len).then_some(blob)
     }
 
+    /// A texture's name (also its `txl1` name).
     pub fn name(&self, k: usize) -> &'a [u8] {
         let slot = &self.names[k * NAME_SLOT..(k + 1) * NAME_SLOT];
         &slot[..slot.iter().position(|b| *b == 0).unwrap_or(NAME_SLOT)]
     }
 
     pub(crate) fn pic(&self, k: usize) -> &'a [u8] {
-        &self.pics[k * self.pic_len..(k + 1) * self.pic_len]
+        &self.pic_data[k * self.pic_len..(k + 1) * self.pic_len]
     }
 
-    /// The skin pane's name (`sgpo_alt_*`, `sgpo_gct_*`).
+    /// The skin pane's name (`sgpo_p10_*`, `sgpo_g72_*`, …).
     pub fn pane_name(&self, k: usize) -> &'a [u8] {
         let raw = &self.pic(k)[0x0C..0x24];
         &raw[..raw.iter().position(|b| *b == 0).unwrap_or(raw.len())]
     }
 
+    /// The index, within the blob, of the material pane `k` uses.
+    pub(crate) fn pic_material(&self, k: usize) -> usize {
+        u16_at(self.pic(k), PIC1_MATERIAL).unwrap_or(u16::MAX) as usize
+    }
+
     pub(crate) fn mat(&self, k: usize) -> &'a [u8] {
-        &self.mats[k * self.mat_len..(k + 1) * self.mat_len]
+        &self.mat_data[k * self.mat_len..(k + 1) * self.mat_len]
+    }
+
+    /// The index, within the blob, of the texture material `k` shows.
+    pub(crate) fn mat_texture(&self, k: usize) -> usize {
+        u16_at(self.mat(k), self.texmap).unwrap_or(u16::MAX) as usize
     }
 
     fn brti(&self, k: usize) -> &'a [u8] {
@@ -135,14 +166,15 @@ impl<'a> SkinBlob<'a> {
         u32_at(self.brti(k), 0x50).unwrap_or(0) as usize
     }
 
-    fn names_len(&self) -> usize {
-        (0..self.count).map(|k| self.name(k).len() + 1).sum()
+    pub(crate) fn names_len(&self) -> usize {
+        (0..self.textures).map(|k| self.name(k).len() + 1).sum()
     }
 
     /// How much the skins can add to an archive: three layouts' panes, materials and names, and the textures.
     pub fn max_growth(&self) -> usize {
-        let layouts = 3 * (self.count * (self.pic_len + 4 + self.mat_len + 4) + self.names_len() + 8);
-        let bntx = self.count * (8 + 16 + BRTI_STRIDE + NAME_SLOT + 4) + 2 * DATA_ALIGN + self.align + self.data_len;
+        let layouts =
+            3 * (self.pics * self.pic_len + self.mats * (self.mat_len + 4) + 4 * self.textures + self.names_len() + 8);
+        let bntx = self.textures * (8 + 16 + BRTI_STRIDE + NAME_SLOT + 4) + 2 * DATA_ALIGN + self.align + self.data_len;
         layouts + bntx + RLT_LEN
     }
 }
@@ -186,7 +218,7 @@ pub(crate) fn plan_bntx(b: &[u8], member: usize, skins: &SkinBlob) -> Result<Bnt
         return Err(bad);
     }
     let n = u32_at(b, 0x24).ok_or(bad)? as usize;
-    if n == 0 || n + skins.count > MAX_TEXTURES || u64_at(b, 0x28) != Some(PTR_ARRAY as u64) {
+    if n == 0 || n + skins.textures > MAX_TEXTURES || u64_at(b, 0x28) != Some(PTR_ARRAY as u64) {
         return Err(bad);
     }
     let str_off = u16_at(b, 0x16).ok_or(bad)? as usize;
@@ -232,13 +264,13 @@ pub(crate) fn plan_bntx(b: &[u8], member: usize, skins: &SkinBlob) -> Result<Bnt
             return Err(bad);
         }
         let key = key_at(b, name as u32);
-        if (0..skins.count).any(|k| skins.name(k) == key) {
+        if (0..skins.textures).any(|k| skins.name(k) == key) {
             return Err(Error::SkinBntx);
         }
     }
     let parent = u64_at(b, brti0 + 0x68).ok_or(bad)?;
 
-    let m = skins.count;
+    let m = skins.textures;
     let total = n + m;
     let new_str_off = PTR_ARRAY + 8 * total;
     let new_names: usize = (0..m).map(|k| str_size(skins.name(k).len())).sum();
@@ -444,7 +476,7 @@ fn place_brti(x: &mut [u8], t: usize, block: usize, name: usize, pixels: usize) 
 /// forward, so each block is moved before anything is written over where it was. Fails only if the embedded pixel
 /// data does not inflate, after which `x` is partly rewritten.
 pub(crate) fn append(x: &mut [u8], p: &BntxPlan, skins: &SkinBlob, scratch: &mut SkinScratch) -> Result<(), Error> {
-    let total = p.n + skins.count;
+    let total = p.n + skins.textures;
     let new_data = p.new_brtd + BRTD_HEADER;
     let delta_str = p.new_str_off - p.str_off;
 
@@ -477,7 +509,7 @@ pub(crate) fn append(x: &mut [u8], p: &BntxPlan, skins: &SkinBlob, scratch: &mut
     x.copy_within(p.str_off + STR_HEADER..p.strings_end, p.new_str_off + STR_HEADER);
     let mut at = p.strings_end + delta_str;
     let mut pixels = new_data + p.new_first;
-    for k in 0..skins.count {
+    for k in 0..skins.textures {
         let name = skins.name(k);
         let t = p.new_brti0 + (p.n + k) * BRTI_STRIDE;
         x[t..t + BRTI_LEN].copy_from_slice(skins.brti(k));
@@ -499,7 +531,7 @@ pub(crate) fn append(x: &mut [u8], p: &BntxPlan, skins: &SkinBlob, scratch: &mut
     x[s..s + 4].copy_from_slice(b"_STR");
     put_u32(x, s + 4, (p.new_brti0 - s) as u32);
     put_u64(x, s + 8, (p.new_brti0 - s) as u64);
-    put_u32(x, s + 0x10, p.str_count + skins.count as u32);
+    put_u32(x, s + 0x10, p.str_count + skins.textures as u32);
     write_dic(x, &mut scratch.nodes, p.new_dic, s + STR_HEADER, p.new_brti0, total);
     for i in 0..total {
         put_u64(x, PTR_ARRAY + 8 * i, (p.new_brti0 + i * BRTI_STRIDE) as u64);
