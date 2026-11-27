@@ -1,15 +1,20 @@
 use crate::input::{ControlId, ControllerFamily, ControllerSnapshot};
 use crate::logger::trace;
-use std::fs;
-use std::io;
+use crate::sdfile;
+use sgpo_ui_cache_metadata::config_text::{json_string_field, utf8_prefix};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use crate::config::SKIN_CONFIG_PATH;
+use crate::config::{SKIN_CONFIG_PATH, SKIN_CONFIG_PATH_C};
 
 const DEFAULT_SIMPLE_SKIN_INDEX: usize = 0;
 const DEFAULT_SIMPLE_GAMECUBE_SKIN_INDEX: usize = 1;
 const FALLBACK_SKIN_INDEX: usize = DEFAULT_SIMPLE_SKIN_INDEX;
 const AUTO_ACTIVE_SKIN_NAME: &str = "auto";
+/// Bytes of `config.json` that are read: the shipped file is under 200.
+const CONFIG_READ_CAP: usize = 4096;
+/// Room for a skin name from the config: the longest built-in name is 40 bytes.
+const SKIN_NAME_CAP: usize = 128;
+
 static ACTIVE_SKIN_INDEX: AtomicUsize = AtomicUsize::new(FALLBACK_SKIN_INDEX);
 static AUTO_SKIN_ENABLED: AtomicBool = AtomicBool::new(false);
 static AUTO_SWITCH_SKIN_INDEX: AtomicUsize = AtomicUsize::new(DEFAULT_SIMPLE_SKIN_INDEX);
@@ -102,10 +107,10 @@ pub(crate) fn reload_active_skin_config(reason: &str) {
             AUTO_GAMECUBE_SKIN_INDEX.store(gamecube_index, Ordering::Relaxed);
             AUTO_SKIN_ENABLED.store(true, Ordering::Relaxed);
             store_active_skin_index(switch_index, source, reason);
-            trace(&format!(
+            trace!(
                 "auto skin selection enabled from {source}: switch='{}' gamecube='{}' ({reason})",
                 BUILT_IN_SKINS[switch_index].name, BUILT_IN_SKINS[gamecube_index].name
-            ));
+            );
         }
     }
 }
@@ -135,25 +140,35 @@ enum SkinConfigSelection {
 }
 
 fn selected_skin_config() -> SkinConfigSelection {
-    let contents = match fs::read_to_string(SKIN_CONFIG_PATH) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+    // Read and parsed on the stack: this runs at every match start, inside a game hook.
+    let mut file = [0u8; CONFIG_READ_CAP];
+    let contents = match sdfile::read(SKIN_CONFIG_PATH_C, &mut file) {
+        Ok((read, size)) => {
+            if size > read {
+                trace!(
+                    "skin config {SKIN_CONFIG_PATH} is {size} bytes; only its first {read} are read"
+                );
+            }
+            utf8_prefix(&file[..read])
+        }
+        Err(_) if !sdfile::exists(SKIN_CONFIG_PATH_C) => {
             return fixed_selection(FALLBACK_SKIN_INDEX, "missing config fallback");
         }
-        Err(error) => {
-            trace(&format!(
-                "could not read skin config {SKIN_CONFIG_PATH}: {error}; using '{}'",
+        Err(result) => {
+            trace!(
+                "could not read skin config {SKIN_CONFIG_PATH}: nn::fs result 0x{result:x}; using '{}'",
                 BUILT_IN_SKINS[FALLBACK_SKIN_INDEX].name
-            ));
+            );
             return fixed_selection(FALLBACK_SKIN_INDEX, "read-error fallback");
         }
     };
 
-    let Some(active_skin_name) = json_string_field(&contents, "active_skin") else {
-        trace(&format!(
+    let mut name = [0u8; SKIN_NAME_CAP];
+    let Some(active_skin_name) = json_string_field(contents, "active_skin", &mut name) else {
+        trace!(
             "skin config {SKIN_CONFIG_PATH} does not contain string field 'active_skin'; using '{}'",
             BUILT_IN_SKINS[FALLBACK_SKIN_INDEX].name
-        ));
+        );
         return fixed_selection(FALLBACK_SKIN_INDEX, "invalid config fallback");
     };
 
@@ -163,12 +178,12 @@ fn selected_skin_config() -> SkinConfigSelection {
     {
         return SkinConfigSelection::Auto {
             switch_index: configured_default_skin_index(
-                &contents,
+                contents,
                 "switch",
                 DEFAULT_SIMPLE_SKIN_INDEX,
             ),
             gamecube_index: configured_default_skin_index(
-                &contents,
+                contents,
                 "gamecube",
                 DEFAULT_SIMPLE_GAMECUBE_SKIN_INDEX,
             ),
@@ -176,13 +191,13 @@ fn selected_skin_config() -> SkinConfigSelection {
         };
     }
 
-    match built_in_skin_index(&active_skin_name) {
+    match built_in_skin_index(active_skin_name) {
         Some(index) => fixed_selection(index, SKIN_CONFIG_PATH),
         None => {
-            trace(&format!(
+            trace!(
                 "skin config requested unknown skin '{active_skin_name}'; using '{}'",
                 BUILT_IN_SKINS[FALLBACK_SKIN_INDEX].name
-            ));
+            );
             fixed_selection(FALLBACK_SKIN_INDEX, "unknown-skin fallback")
         }
     }
@@ -196,17 +211,18 @@ fn fixed_selection(selected_index: usize, source: &'static str) -> SkinConfigSel
 }
 
 fn configured_default_skin_index(contents: &str, field: &str, fallback_index: usize) -> usize {
-    let Some(name) = json_string_field(contents, field) else {
+    let mut buffer = [0u8; SKIN_NAME_CAP];
+    let Some(name) = json_string_field(contents, field, &mut buffer) else {
         return fallback_index;
     };
 
-    match built_in_skin_index(&name) {
+    match built_in_skin_index(name) {
         Some(index) => index,
         None => {
-            trace(&format!(
+            trace!(
                 "skin config auto default '{field}' requested unknown skin '{name}'; using '{}'",
                 BUILT_IN_SKINS[fallback_index].name
-            ));
+            );
             fallback_index
         }
     }
@@ -215,10 +231,10 @@ fn configured_default_skin_index(contents: &str, field: &str, fallback_index: us
 fn store_active_skin_index(selected_index: usize, source: &'static str, reason: &str) {
     let previous_index = ACTIVE_SKIN_INDEX.swap(selected_index, Ordering::Relaxed);
     if previous_index != selected_index {
-        trace(&format!(
+        trace!(
             "active skin '{}' selected from {source} ({reason})",
             BUILT_IN_SKINS[selected_index].name
-        ));
+        );
     }
 }
 
@@ -230,43 +246,6 @@ fn built_in_skin_index(name: &str) -> Option<usize> {
     BUILT_IN_SKINS
         .iter()
         .position(|skin| skin.name.eq_ignore_ascii_case(name.trim()))
-}
-
-fn json_string_field(contents: &str, field: &str) -> Option<String> {
-    let key = format!("\"{field}\"");
-    let key_index = contents.find(&key)?;
-    let after_key = &contents[key_index + key.len()..];
-    let colon_index = after_key.find(':')?;
-    let value = after_key[colon_index + 1..].trim_start();
-    if !value.starts_with('"') {
-        return None;
-    }
-
-    parse_json_string(value)
-}
-
-fn parse_json_string(value: &str) -> Option<String> {
-    let mut output = String::new();
-    let mut chars = value[1..].chars();
-
-    while let Some(ch) = chars.next() {
-        match ch {
-            '"' => return Some(output),
-            '\\' => {
-                let escaped = chars.next()?;
-                match escaped {
-                    '"' | '\\' | '/' => output.push(escaped),
-                    'n' => output.push('\n'),
-                    'r' => output.push('\r'),
-                    't' => output.push('\t'),
-                    _ => return None,
-                }
-            }
-            _ => output.push(ch),
-        }
-    }
-
-    None
 }
 
 pub(crate) const DEFAULT_SIMPLE_SKIN: BuiltInSkin = BuiltInSkin {

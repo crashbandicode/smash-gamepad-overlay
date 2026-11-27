@@ -445,9 +445,9 @@ impl HudNotes {
                     layout_name,
                     layout_data,
                 } => {
-                    trace(&format!(
+                    trace!(
                         "non-draw HUD path captured skin '{skin}' from {layout_name} layout data 0x{layout_data:x}"
-                    ));
+                    );
                 }
                 HudNote::InvalidDiscard => {
                     if !HUD_INVALID_DISCARD_LOGGED.swap(true, Ordering::Relaxed) {
@@ -462,9 +462,9 @@ impl HudNotes {
                     next,
                 } => {
                     if !HUD_SKIN_SWAP_RESOLVED_LOGGED.swap(true, Ordering::Relaxed) {
-                        trace(&format!(
+                        trace!(
                             "non-draw HUD path swapped cached {layout_name} layout from skin '{previous}' to '{next}'"
-                        ));
+                        );
                     }
                 }
                 HudNote::SwapMiss {
@@ -478,9 +478,9 @@ impl HudNotes {
                     next,
                 } => {
                     if !HUD_MISSING_SWAP_LOGGED.swap(true, Ordering::Relaxed) {
-                        trace(&format!(
+                        trace!(
                             "non-draw HUD path dropped missing {layout_name} cache for skin '{previous}'; waiting for a fresh set-info-alpha capture before resolving '{next}'"
-                        ));
+                        );
                     }
                 }
                 HudNote::CacheFull {
@@ -489,9 +489,9 @@ impl HudNotes {
                 } => log_cache_full(layout_name, layout_data),
                 HudNote::EpochRejected { layout_data } => {
                     if !HUD_EPOCH_REJECT_LOGGED.swap(true, Ordering::Relaxed) {
-                        trace(&format!(
+                        trace!(
                             "non-draw HUD path discarded an unpublished capture for layout data 0x{layout_data:x} because pane finalize started during resolve"
-                        ));
+                        );
                     }
                 }
                 HudNote::CaptureMiss(error) => log_capture_miss(error),
@@ -732,13 +732,13 @@ fn log_capture_miss(error: VisualRenderError) {
             pane_name,
         } => {
             let pane = cstr_bytes_to_str(pane_name);
-            trace(&format!(
+            trace!(
                 "non-draw HUD path could not find skin '{skin_name}' pane '{pane}'"
-            ));
-            trace(&format!(
+            );
+            trace!(
                 "skin/layout mismatch: active skin '{}' missing first pane '{pane}'; expected layout flavor: {}",
                 active_skin().name, active_skin().expected_layout_flavor
-            ));
+            );
             trace(
                 "regenerate and reinstall the layout with tools/sgpo_installer (README, Install)",
             );
@@ -747,19 +747,19 @@ fn log_capture_miss(error: VisualRenderError) {
             skin_name,
             pane_name,
         } => {
-            trace(&format!(
+            trace!(
                 "non-draw HUD path refused user-allocated skin '{skin_name}' pane '{}'; engine finalize skips that flag",
                 cstr_bytes_to_str(pane_name)
-            ));
+            );
         }
         VisualRenderError::SkinTooLarge {
             skin_name,
             element_count,
             max_elements,
         } => {
-            trace(&format!(
+            trace!(
                 "non-draw HUD path cannot use skin '{skin_name}' because it has {element_count} elements; max supported is {max_elements}"
-            ));
+            );
             trace("split the skin or raise MAX_RESOLVED_SKIN_ELEMENTS before activating it");
         }
     }
@@ -776,25 +776,25 @@ fn log_skin_swap_miss(
 
     match error {
         VisualRenderError::MissingSkinPane { pane_name, .. } => {
-            trace(&format!(
+            trace!(
                 "non-draw HUD path could not swap cached skin '{previous_skin_name}' to '{requested_skin_name}' because pane '{}' was missing; keeping previous skin cache",
                 cstr_bytes_to_str(pane_name)
-            ));
+            );
         }
         VisualRenderError::UserAllocatedPane { pane_name, .. } => {
-            trace(&format!(
+            trace!(
                 "non-draw HUD path dropped cached skin '{previous_skin_name}' without hiding because pane '{}' is user-allocated",
                 cstr_bytes_to_str(pane_name)
-            ));
+            );
         }
         VisualRenderError::SkinTooLarge {
             element_count,
             max_elements,
             ..
         } => {
-            trace(&format!(
+            trace!(
                 "non-draw HUD path could not swap cached skin '{previous_skin_name}' to '{requested_skin_name}' because it has {element_count} elements; max supported is {max_elements}"
-            ));
+            );
         }
     }
 }
@@ -811,9 +811,9 @@ fn log_layout_patch_probe(layout_data: u64, layout_name: &str, skin: &BuiltInSki
     let has_original_marker =
         unsafe { find_pane_in_layout_data(layout_data, b"set_rep_01\0").is_some() };
 
-    trace(&format!(
+    trace!(
         "non-draw HUD layout probe for {layout_name}: sgpo_root={has_skin_root} sgpo_pro_a_marker={has_a_marker} original_set_rep_01={has_original_marker}"
-    ));
+    );
 
     if has_original_marker && !has_skin_root {
         trace(
@@ -827,7 +827,7 @@ fn log_cache_full(layout_name: &str, layout_data: u64) {
         return;
     }
 
-    trace(&format!(
+    trace!(
         "non-draw HUD path has no free cache slot for {layout_name} layout data 0x{layout_data:x}"
-    ));
+    );
 }

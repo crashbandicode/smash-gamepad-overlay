@@ -13,7 +13,7 @@ use crate::config::{
     NPAD_STYLE_JOY_LEFT, NPAD_STYLE_JOY_RIGHT,
 };
 use crate::input::ControllerSnapshot;
-use crate::logger::{hex_bytes, trace};
+use crate::logger::{trace, HexBytes};
 use crate::pane_lifetime::read_installed_prologue;
 
 const SUPPORTED_VERSION: &str = "13.0.5";
@@ -137,32 +137,32 @@ const GUARDS: [Guard; 9] = [
 
 pub(crate) fn install(display_version: &str) {
     if display_version != SUPPORTED_VERSION {
-        trace(&format!(
+        trace!(
             "final-input view disabled for Smash {display_version}; using raw HID"
-        ));
+        );
         return;
     }
     for guard in &GUARDS {
         match read_installed_prologue(guard.offset) {
             Ok(actual) if actual == *guard.bytes => {}
             Ok(actual) => {
-                trace(&format!(
+                trace!(
                     "final-input guard failed at .text+0x{:x} ({}); expected {}",
                     guard.offset,
                     guard.name,
-                    hex_bytes(guard.bytes)
-                ));
-                trace(&format!(
+                    HexBytes(guard.bytes)
+                );
+                trace!(
                     "final-input guard actual {}; final-input view disabled, using raw HID",
-                    hex_bytes(&actual)
-                ));
+                    HexBytes(&actual)
+                );
                 return;
             }
             Err(reason) => {
-                trace(&format!(
+                trace!(
                     "final-input guard failed at .text+0x{:x} ({}): {reason}; final-input view disabled, using raw HID",
                     guard.offset, guard.name
-                ));
+                );
                 return;
             }
         }
@@ -391,16 +391,16 @@ fn log_miss_once(npad: u32, miss: Miss) {
         }
         Miss::NoPlayer => {
             if !NO_PLAYER.swap(true, Ordering::Relaxed) {
-                trace(&format!(
+                trace!(
                     "final-input no player for npad {npad}; using raw HID"
-                ));
+                );
             }
         }
         Miss::StyleMismatch { style } => {
             if !STYLE.swap(true, Ordering::Relaxed) {
-                trace(&format!(
+                trace!(
                     "final-input npad {npad} style {style} disagreed with HID; using raw HID"
-                ));
+                );
             }
         }
     }
