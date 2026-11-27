@@ -19,8 +19,8 @@ WAITS = ('SleepThread', 'spin_loop', 'acquire_flag', 'Mutex', 'RwLock', 'Condvar
          'thread::sleep', '.lock()')
 # Heap use, and std file access (which builds a C string on the heap for every path).
 ALLOCATES = ('format!(', 'println!', 'eprintln!', 'vec![', 'Vec<', 'Vec::', 'String', '.to_string()', '.to_owned()',
-             'Box<', 'Box::', 'Rc<', 'Arc<', 'OpenOptions', 'read_to_string', 'std::fs', 'fs::', 'Path::new',
-             'PathBuf', 'CString', 'writeln!', 'write!(')
+             'Box<', 'Box::', 'Rc<', 'Arc<', 'OpenOptions', 'read_to_string', 'std::fs', ' fs::', '(fs::', 'File::',
+             'std::io', 'Path::new', 'PathBuf', 'CString')
 # (file, text the line contains, why it may stay): code that runs once from `main` at boot, before any hook.
 BOOT_ONLY = (
     ('offsets.rs', 'pub(crate) fn display_version() -> String', 'the version string, read once in main'),

@@ -11,6 +11,8 @@
 //! `userdata_probe` formats the diagnostic getter record. It does not read
 //! pane memory.
 
+pub mod config_text;
+pub mod handoff;
 pub mod placement;
 pub mod scene;
 pub mod userdata_probe;

@@ -182,9 +182,9 @@ fn log_captured_layout_probe(layout_data: u64, name: &[u8]) {
         return;
     }
 
-    trace(&format!(
+    trace!(
         "non-draw HUD observed layout probe {}: name='{}' layout data 0x{layout_data:x}",
         probe_index + 1,
         std::str::from_utf8(name).unwrap_or("<non-utf8>")
-    ));
+    );
 }

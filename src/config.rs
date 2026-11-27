@@ -1,10 +1,14 @@
 pub(crate) const PLUGIN_NAME: &str = "smash-gamepad-overlay";
-pub(crate) const LOG_PATH: &str = "sd:/smash-gamepad-overlay.log";
+pub(crate) const LOG_PATH_C: &core::ffi::CStr = c"sd:/smash-gamepad-overlay.log";
 
 pub(crate) const MATCH_HUD_LAYOUT: &str = "info_melee";
 pub(crate) const HIDE_TRAINING_GAMEPAD_FLAG_PATH: &str =
     "sd:/ultimate/mods/smash-gamepad-overlay/HIDE_TRAINING_GAMEPAD";
+pub(crate) const HIDE_TRAINING_GAMEPAD_FLAG_PATH_C: &core::ffi::CStr =
+    c"sd:/ultimate/mods/smash-gamepad-overlay/HIDE_TRAINING_GAMEPAD";
 pub(crate) const SKIN_CONFIG_PATH: &str = "sd:/ultimate/mods/smash-gamepad-overlay/config.json";
+pub(crate) const SKIN_CONFIG_PATH_C: &core::ffi::CStr =
+    c"sd:/ultimate/mods/smash-gamepad-overlay/config.json";
 
 #[cfg(feature = "diagnostic-pane-userdata")]
 pub(crate) const PROBE_LOG_PATH: &str = "sd:/smash-gamepad-overlay-probe.log";
