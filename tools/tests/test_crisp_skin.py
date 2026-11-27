@@ -51,6 +51,22 @@ def under(name, height, pane):
 
 
 class CrispSkin(unittest.TestCase):
+    def test_five_to_eight_player_switch_pad_has_its_own_native_pixels_at_scale_one(self):
+        rows, _ = skin_scale_check.check(ROOT, crisp_skin.BLOB.read_bytes())
+        for height, expected in ((1080, [269, 294]), (720, [179, 196])):
+            backgrounds = [r for r in rows if r[0].endswith('_background')
+                           and r[1].startswith('switch_pro_alt_builtin') and r[2] == height]
+            drawn = []
+            for _, _, _, size, scale, texels_per_pixel in backgrounds:
+                self.assertEqual(scale, 1)
+                self.assertAlmostEqual(texels_per_pixel[0], 1, places=5)
+                drawn.append(size[0] * scale * height / 1080)
+            self.assertEqual(sorted(drawn), expected, f'compact and normal backgrounds at {height}p')
+
+    def test_crisp_root_update_does_not_format_heap_strings_from_the_game_hook(self):
+        source = (ROOT / 'src' / 'visual.rs').read_text()
+        self.assertNotIn('format!(', source)
+
     def test_every_texture_is_drawn_at_its_own_size(self):
         rows, exact = skin_scale_check.check(ROOT, crisp_skin.BLOB.read_bytes())
         self.assertEqual(len(rows), 2 * (21 + 15))
