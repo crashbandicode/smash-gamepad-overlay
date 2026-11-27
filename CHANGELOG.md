@@ -1,5 +1,13 @@
 # Release history
 
+## Unreleased
+
+- **No hook waits for another thread.** The plugin no longer spins and sleeps on a flag inside game hooks, the
+  pane finalizer included; a waiting hook can hang the game when the thread it waits for is not scheduled.
+- **No heap use inside hooks.** The log, the skin config read at match start and the hide-flag check no longer
+  allocate or go through std's file calls. The log reports `hook_heap_allocations=`, which must stay 0.
+- Nothing changes on screen. Log lines longer than 640 bytes are cut.
+
 ## v0.4.0
 
 smash-gamepad-overlay v0.4.0 (2026-11-18) shows P1’s controller in the HUD for players and capture-card recordings.

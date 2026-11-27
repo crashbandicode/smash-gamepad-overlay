@@ -61,6 +61,36 @@ Modpack's NRO by file name; otherwise it hooked `Layout::Draw` and drew into
 the root `info_melee` layout (bottom right, full size). The path choice was
 removed on 2026-11-05 ([STATUS](STATUS.md)).
 
+## Hooks never wait and use no heap
+
+The plugin starts no thread: after boot, all of it runs inside game hooks, on
+whichever game thread calls them (in a match the scene update and the capture
+run on one thread and HUD panes are finalized on another).
+
+- **No hook waits for another thread.** Up to v0.4.0 the pane finalizer and
+  the routines that use cached panes shared a flag that each side waited for
+  (96 spins, then a 1 us sleep in a loop). Now the finalizer only reads and
+  writes atomics (`RetireBoard` in `crates/sgpo-ui-cache-metadata/src/handoff.rs`):
+  it counts the finalize, scans the published pane addresses and marks the
+  cache entry that holds the one being finalized. A routine asks for the cache
+  once and skips this call when another routine has it; a reset leaves a
+  request. The routine that has the cache drops marked entries before it
+  touches a pane and checks again before each pane.
+- **What that costs:** the old wait also kept a pane from being freed while a
+  routine was in the middle of writing it. Without a wait, a routine that is
+  descheduled inside one pane write can finish that write after another
+  thread finalized the pane.
+- **No heap, no std file calls.** A log line is formatted into a buffer on the
+  stack (cut at 640 bytes) and appended through `nn::fs` (`src/logger.rs`,
+  `src/sdfile.rs`); the skin config is read and parsed on the stack at match
+  start. `tools/tests/test_hook_paths.py` fails on a waiting or allocating
+  construct anywhere in `src/` outside its short list of boot-only lines.
+- **Counters in the log:** every `ui cache` line ends with
+  `retired_while_owned=` (a finalizer marked an entry while a routine had the
+  cache), `busy_routines=` (a routine skipped because another had the cache)
+  and `hook_heap_allocations=` (heap allocations made inside a hook, counted
+  by the plugin's allocator; it must stay 0).
+
 ## Runtime log
 
 `sd:/smash-gamepad-overlay.log` (in Eden, `<eden>/sdmc/smash-gamepad-overlay.log`)
