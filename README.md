@@ -13,13 +13,13 @@ button layout, so inputs another plugin writes for P1 (a CPU pilot) show too.
 Since v0.4.0 it is a single NRO, with the RetroSpy skins built in: no patched
 layout file is needed.
 
-![v0.4.0 in Training with no layout.arc on the card: Mario jabs, throws a fireball and jumps, and the controller right of the CPU's HUD lights each input; a HUD mod draws the damage decimals as solid blocks, and TrainingRooms' own bars run at the top](docs/media/gamepad-nro-only.gif)
+<video src="https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/media/blob/6a6e1f2f6c1f6d321b36510ab2e07db30ebec9f0" aria-label="v0.4.0 in Training with no layout.arc on the card: Mario jabs, throws a fireball and jumps, and the controller right of the CPU&#x27;s HUD lights each input; a HUD mod draws the damage decimals as solid blocks, and TrainingRooms&#x27; own bars run at the top" autoplay muted loop playsinline controls></video> [Open the clip](docs/media/gamepad-nro-only.mp4)
 
 *Training in Eden, 2026-11-17, a v0.4.0 pre-release build (`305ca4e7…`, default skin) alone with
 no `layout.arc`, beside TrainingRooms (`458c0636`) and a test HUD mod that
 changes the same `info_melee` layout (its damage decimals are solid blocks):
 both changes show. 6.6 s.*
-![Overlay in Training: Captain Falcon walks, attacks, jumps, shields and smashes, and the controller right of the CPU's HUD lights each input](docs/media/gamepad-training.gif)
+<video src="https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/media/blob/ed0e6795989332a1c25c059bc9bc413f3e7bab6a" aria-label="Overlay in Training: Captain Falcon walks, attacks, jumps, shields and smashes, and the controller right of the CPU&#x27;s HUD lights each input" autoplay muted loop playsinline controls></video> [Open the clip](docs/media/gamepad-training.mp4)
 
 *Training in Eden, 2026-11-13, the v0.3.1 release NRO (`5ab98bdf…`) with the
 `switch_pro_alt_builtin` skin config and a patched layout that has the RetroSpy
@@ -27,7 +27,7 @@ skins: the controller sits to the right of the CPU's HUD and follows P1's
 buttons and sticks. Online Deluxe 0.10.5, Legal Stages + Counterpick and the
 tile cursor were also loaded; none of them draws here.*
 
-![Overlay in a match: Sheik against a CPU Wolf on Yoshi's Story, from GO! on; the controller beside P1's HUD shows the stick as it tilts and the buttons as they are pressed](docs/media/gamepad-match.gif)
+<video src="https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/media/blob/304064bed63fc5e48f4eca3ff0d3821765dc8abb" aria-label="Overlay in a match: Sheik against a CPU Wolf on Yoshi&#x27;s Story, from GO! on; the controller beside P1&#x27;s HUD shows the stick as it tilts and the buttons as they are pressed" autoplay muted loop playsinline controls></video> [Open the clip](docs/media/gamepad-match.mp4)
 
 *A 1v1 stock match against a level 9 CPU in Eden, 2026-11-13, the v0.3.1 release NRO (`5ab98bdf…`) with the
 `switch_pro_alt_builtin` skin config: the controller sits at the bottom centre, beside P1's HUD. 7.2 s from
