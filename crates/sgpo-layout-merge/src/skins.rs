@@ -26,7 +26,7 @@ pub const MAX_TEXTURES: usize = 255;
 /// Most skin textures, and materials, a blob may carry.
 pub const MAX_SKINS: usize = 64;
 /// Most skin panes a blob may carry.
-pub const MAX_SKIN_PANES: usize = 128;
+pub const MAX_SKIN_PANES: usize = 256;
 
 fn u64_at(d: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(d.get(at..at.checked_add(8)?)?.try_into().ok()?))

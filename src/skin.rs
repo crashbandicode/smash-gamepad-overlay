@@ -1,8 +1,8 @@
 use crate::input::{ControlId, ControllerFamily, ControllerSnapshot};
 use crate::logger::trace;
 use crate::skin_crisp::{
-    GAMECUBE_1080, GAMECUBE_720, SWITCH_PRO_1080, SWITCH_PRO_720, SWITCH_PRO_COMPACT_1080,
-    SWITCH_PRO_COMPACT_720,
+    GAMECUBE_1080, GAMECUBE_720, GAMECUBE_COMPACT_1080, GAMECUBE_COMPACT_720, SWITCH_PRO_1080,
+    SWITCH_PRO_720, SWITCH_PRO_COMPACT_1080, SWITCH_PRO_COMPACT_720,
 };
 use sgpo_ui_cache_metadata::crisp::Output;
 use std::fs;
@@ -52,7 +52,7 @@ pub(crate) struct BuiltInSkin {
     pub expected_layout_flavor: &'static str,
     pub root_scale: f32,
     pub elements: &'static [SkinElement],
-    /// A textured skin whose atlas is rasterised at the size it is drawn: its root is placed pixel-exactly at
+    /// A textured skin whose atlas is scaled offline to the size it is drawn: its root is placed pixel-exactly at
     /// scale 1 (`sgpo_ui_cache_metadata::crisp`) and `root_scale` and the placement's scale are not applied.
     pub crisp: bool,
     /// The same skin's panes for 720p output (handheld), as an index into `BUILT_IN_SKINS`.
@@ -313,8 +313,8 @@ pub(crate) const DEFAULT_SIMPLE_GAMECUBE_SKIN: BuiltInSkin = BuiltInSkin {
     compact: None,
 };
 
-// The textured skins. Their tables are generated (`src/skin_crisp.rs`, `tools/crisp_skin.py`) from the project's
-// own art in `assets/skins/`, one atlas per output height, each rasterised at the size it is drawn.
+// The textured skins. Their tables are generated (`src/skin_crisp.rs`, `tools/crisp_skin.py`): the art v0.4.0
+// drew, scaled offline to the pixels it is drawn at, one atlas per HUD size and output height.
 pub(crate) const SWITCH_PRO_ALT_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
     name: "switch_pro_alt_builtin",
     root_pane_name: b"sgpo_root\0",
@@ -334,7 +334,7 @@ pub(crate) const GAMECUBE_TRON_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &GAMECUBE_1080,
     crisp: true,
     handheld: Some(5),
-    compact: None,
+    compact: Some(&GAMECUBE_COMPACT_DOCKED_SKIN),
 };
 
 pub(crate) const SWITCH_PRO_ALT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
@@ -356,7 +356,7 @@ pub(crate) const GAMECUBE_TRON_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
     elements: &GAMECUBE_720,
     crisp: true,
     handheld: None,
-    compact: None,
+    compact: Some(&GAMECUBE_COMPACT_HANDHELD_SKIN),
 };
 
 const SWITCH_PRO_COMPACT_DOCKED_SKIN: BuiltInSkin = BuiltInSkin {
@@ -381,12 +381,41 @@ const SWITCH_PRO_COMPACT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
     compact: None,
 };
 
-// The 720p variants sit after the named skins, at the indices the docked skins point to.
+const GAMECUBE_COMPACT_DOCKED_SKIN: BuiltInSkin = BuiltInSkin {
+    name: "gamecube_tron_builtin@compact",
+    elements: &GAMECUBE_COMPACT_1080,
+    expected_layout_flavor: "compact GameCube 1080p sgpo_s10_* panes merged at load",
+    root_pane_name: b"sgpo_root\0",
+    root_scale: 1.0,
+    crisp: true,
+    handheld: None,
+    compact: None,
+};
+
+const GAMECUBE_COMPACT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
+    name: "gamecube_tron_builtin@compact@720",
+    elements: &GAMECUBE_COMPACT_720,
+    expected_layout_flavor: "compact GameCube 720p sgpo_s72_* panes merged at load",
+    root_pane_name: b"sgpo_root\0",
+    root_scale: 1.0,
+    crisp: true,
+    handheld: None,
+    compact: None,
+};
+
+// The 720p variants sit after the named skins, at the indices the docked skins point to, and no set has more
+// panes than the HUD cache holds.
 const _: () = assert!(
     matches!(SWITCH_PRO_ALT_BUILTIN_SKIN.handheld, Some(4))
         && matches!(GAMECUBE_TRON_BUILTIN_SKIN.handheld, Some(5))
         && SWITCH_PRO_1080.len() == SWITCH_PRO_720.len()
         && GAMECUBE_1080.len() == GAMECUBE_720.len()
+        && SWITCH_PRO_COMPACT_1080.len() == SWITCH_PRO_1080.len()
+        && SWITCH_PRO_COMPACT_720.len() == SWITCH_PRO_1080.len()
+        && GAMECUBE_COMPACT_1080.len() == GAMECUBE_1080.len()
+        && GAMECUBE_COMPACT_720.len() == GAMECUBE_1080.len()
+        && SWITCH_PRO_1080.len() <= crate::visual::MAX_RESOLVED_SKIN_ELEMENTS
+        && GAMECUBE_1080.len() <= crate::visual::MAX_RESOLVED_SKIN_ELEMENTS
 );
 
 const DEFAULT_SIMPLE_ELEMENTS: [SkinElement; 24] = [
@@ -739,6 +768,57 @@ pub(crate) const fn crisp_button(
         size_x,
         size_y,
         released_alpha: 0,
+        released_visible: false,
+        ..BLANK_ELEMENT
+    }
+}
+
+/// A button's released look as a pane of its own, at the opacity v0.4.0 gave a released button; hidden while
+/// the button is pressed. Used where that look cannot be part of the pad's picture.
+pub(crate) const fn crisp_released(
+    control_id: ControlId,
+    pane_name: &'static [u8],
+    base_x: f32,
+    base_y: f32,
+    size_x: f32,
+    size_y: f32,
+    alpha: u8,
+) -> SkinElement {
+    SkinElement {
+        control_id,
+        has_asset_metadata: true,
+        pane_name,
+        base_x,
+        base_y,
+        size_x,
+        size_y,
+        released_alpha: alpha,
+        pressed_alpha: alpha,
+        pressed_visible: false,
+        ..BLANK_ELEMENT
+    }
+}
+
+/// The pressed look of a button that has a `crisp_released` pane: shown only while pressed; an analog
+/// trigger's opacity rises from the released one with its travel, as in v0.4.0.
+pub(crate) const fn crisp_pressed(
+    control_id: ControlId,
+    pane_name: &'static [u8],
+    base_x: f32,
+    base_y: f32,
+    size_x: f32,
+    size_y: f32,
+    alpha: u8,
+) -> SkinElement {
+    SkinElement {
+        control_id,
+        has_asset_metadata: true,
+        pane_name,
+        base_x,
+        base_y,
+        size_x,
+        size_y,
+        released_alpha: alpha,
         released_visible: false,
         ..BLANK_ELEMENT
     }

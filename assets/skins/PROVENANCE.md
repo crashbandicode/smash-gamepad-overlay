@@ -1,30 +1,32 @@
-# Skin art: provenance
+# Skin assets: provenance
 
-2026-11-27. Everything in this folder is this project's own work, under the project's licence (MIT, `LICENSE`).
-No third-party artwork, path data or font was used: the pads and every glyph (letters, arrows, plus, minus, the
-house, the capture square) are paths written for these files. There are no logos or brand names in them.
+The two textured skins are the project's own art, by crashbandicode, under the project's licence (MIT). They are
+the art v0.4.0 drew. Nothing was redrawn: each atlas here is that art scaled once, offline, to the pixels the
+overlay draws it at.
 
 | File | What it is | Made by |
 | --- | --- | --- |
-| `switch_pro.svg` | The Switch-style pad: released pad, each control lit, stick caps | Drawn as SVG for this project, 2026-11-27 |
-| `gamecube.svg` | The GameCube-style pad, neon outlines on a black panel | Drawn as SVG for this project, 2026-11-27 |
-| `switch_pro.json` | Each control's box, `ControlId` and stick travel for `switch_pro.svg` | Written with the SVG |
-| `gamecube.json` | The same for `gamecube.svg` | Written with the SVG |
-| `switch_pro-1080.png` | Atlas for 1080p output | `tools/crisp_skin.py build` from the SVG |
-| `switch_pro-720.png` | Atlas for 720p output | `tools/crisp_skin.py build` from the SVG |
-| `gamecube-1080.png` | Atlas for 1080p output | `tools/crisp_skin.py build` from the SVG |
-| `gamecube-720.png` | Atlas for 720p output | `tools/crisp_skin.py build` from the SVG |
-| `switch_pro-1080.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
-| `switch_pro-720.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
-| `gamecube-1080.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
-| `gamecube-720.atlas.json` | Each pane's rectangle in the atlas | `tools/crisp_skin.py build` |
-| `switch_pro-compact-1080.png`, `switch_pro-compact-720.png` | Native compact HUD rasters of our original Switch SVG | `tools/crisp_skin.py build` |
-| `switch_pro-compact-1080.atlas.json`, `switch_pro-compact-720.atlas.json` | Compact pane rectangles | `tools/crisp_skin.py build` |
+| `switch_pro.json` | The Switch-style skin's v0.4.0 geometry: each control's image, centre, size and stick travel in the skin's own units, its root scale, a released button's opacity and a pressed one's scale; which buttons keep a released pane of their own | from the v0.4.0 element table (`tools/tests/fixtures/skin_pre_0_5.rs`) |
+| `gamecube.json` | The same for the GameCube-style skin | from the v0.4.0 element table |
+| `switch_pro-1080.png`, `switch_pro-720.png` | Switch-style atlas for P1's HUD part, 1080p and 720p output | `tools/crisp_skin.py build` |
+| `switch_pro-compact-1080.png`, `switch_pro-compact-720.png` | Switch-style atlas for the five-to-eight-player HUD part | `tools/crisp_skin.py build` |
+| `gamecube-1080.png`, `gamecube-720.png` | GameCube-style atlas for P1's HUD part | `tools/crisp_skin.py build` |
+| `gamecube-compact-1080.png`, `gamecube-compact-720.png` | GameCube-style atlas for the five-to-eight-player HUD part | `tools/crisp_skin.py build` |
+| `switch_pro-1080.atlas.json`, `switch_pro-720.atlas.json`, `switch_pro-compact-1080.atlas.json`, `switch_pro-compact-720.atlas.json` | Each pane's rectangle in its atlas | `tools/crisp_skin.py build` |
+| `gamecube-1080.atlas.json`, `gamecube-720.atlas.json`, `gamecube-compact-1080.atlas.json`, `gamecube-compact-720.atlas.json` | Each pane's rectangle in its atlas | `tools/crisp_skin.py build` |
 | `sgpo-skins.bin` | The skin blob the plugin embeds: panes, materials, texture headers, zlib pixels | `tools/crisp_skin.py build` from the atlases |
 
-The layouts follow the arrangement of controls on the physical pads, which is functional. The earlier skins
-(`sgpo_alt_*`, `sgpo_gct_*` panes, v0.3.x to v0.4.0) are not in this folder and are no longer drawn.
+## How the atlases are made
 
-Rasterised with librsvg 2.61.3 and cairo 1.18.4 (through `ctypes`) and Pillow 12.1.1 on Ubuntu 26.04.
-`python3 tools/crisp_skin.py check` re-renders the SVGs and compares them with the committed atlases; another
-librsvg or cairo version may differ in anti-aliased pixels, and the committed atlases are then the reference.
+`tools/crisp_skin.py` takes each original image at full resolution (the Switch pad is 1280 x 968) and resamples
+it with a Lanczos filter, in linear light with premultiplied alpha, straight into the rectangle v0.4.0 drew it
+in, for each HUD size and output height. The pad's picture carries the released look of most buttons (their
+image at 70/255, as v0.4.0 blended it); a pressed button's sprite is computed so that, drawn over the pad, it
+gives v0.4.0's pressed look (the image at full opacity and 1.05 of its size). `python3 tools/crisp_skin.py
+report` prints how far each state is from that look.
+
+The full-resolution originals are not in the repository, as the skin blob built from them never was up to
+v0.4.0. `SGPO_ORIGINAL_SKINS` names their folder (`<source>/<image>.png`); with it, `crisp_skin.py check` and
+`tools/tests/test_faithful_skin.py` compare the committed atlases with a fresh resampling.
+
+Rendered with Pillow 12.1.1.

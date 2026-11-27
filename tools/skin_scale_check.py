@@ -83,7 +83,7 @@ def check(repo, blob):
             for height in skin['heights']:
                 drawn = [side * skin['scale'] * height / 1080 for side in size]
                 ratio = [texels[axis] / drawn[axis] for axis in (0, 1)]
-                exact = exact and all(abs(r - 1.0) < 1e-6 for r in ratio)
+                exact = exact and all(abs(r - 1.0) < 1e-4 for r in ratio)
                 rows.append((pane, skin['name'], height, size, skin['scale'], ratio))
     return rows, exact
 

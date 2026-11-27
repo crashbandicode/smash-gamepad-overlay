@@ -1,5 +1,5 @@
 //! The height the game renders its HUD at: 1080p docked, 720p handheld. The textured skins have one atlas per
-//! height, each rasterised at the size it is drawn, so the active one follows the console's operation mode.
+//! height, each scaled offline to the size it is drawn, so the active one follows the console's operation mode.
 //!
 //! The mode is asked at boot, at each match start and every `REFRESH_EVERY` scene updates, never per frame: the
 //! call goes to the system. No lock and no allocation.

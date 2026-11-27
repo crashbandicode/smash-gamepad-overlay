@@ -1,19 +1,35 @@
-"""Build the textured skins from the project's own SVG art, at exactly the size the overlay draws them.
+"""Build the textured skins from their original art, pre-scaled to exactly the size the overlay draws them.
 
-    python3 tools/crisp_skin.py build     rasterise, pack and write every generated file
+    python3 tools/crisp_skin.py build     resample, pack and write every generated file
     python3 tools/crisp_skin.py check     regenerate in memory and fail on any difference from the committed files
-    python3 tools/crisp_skin.py sheets <out dir>   contact sheets for review (not repository files)
+    python3 tools/crisp_skin.py report    how closely each pressed sprite reproduces the original pressed look
 
-Inputs (assets/skins/): `<skin>.svg` and `<skin>.json`. The SVG's units are 1080p pixels; `base` is the released
-pad and every control has its own element id (`layer` in the json), rendered alone. Each control's `box` is
-`x, y, w, h` from the canvas's top-left, in multiples of 3: 3 layout units are 3 pixels at 1080p and 2 at 720p,
-so one pane geometry is pixel-exact at both output heights.
+Up to v0.4.0 the skins were full-resolution textures (the Switch pad 1280 x 968) that the game drew at 0.231 of
+their size through a bilinear sampler: 4.3 texels per pixel, 6.5 in handheld. That minification was the blur. The
+art is unchanged here. It is scaled once, offline, with a Lanczos filter in linear light and premultiplied alpha,
+to the pixel sizes v0.4.0 drew it at, and the plugin draws the result one texel per pixel.
+
+Inputs: `assets/skins/<skin>.json`, the v0.4.0 geometry in the skin's own units (each control's image, centre,
+size and a stick's travel; the skin's root scale; a released button's opacity and a pressed one's scale), and the
+full-resolution originals `<SGPO_ORIGINAL_SKINS>/<source>/<image>.png`. The originals are not in the repository;
+without them `check` still compares the blob, the table and the packing with the committed atlases.
+
+A set is one skin at one HUD size (`regular`: P1's parts at 0.55; `compact`: the five-to-eight-player parts at
+0.5) and one output height. Its scale is parts scale x root scale x height / 1080 output pixels per skin unit,
+with the skin's origin on a whole pixel, as v0.4.0 had it. Three kinds of sprite come out of it:
+
+    background   the pad with every button's released look (the button's image at 70/255) blended in
+    a button     drawn only while pressed: the sprite which, over that background, gives the original pressed
+                 look (the image at full opacity and 1.05 of its size, the other buttons released)
+    a stick      the cap at its rest position; the plugin moves it in whole output pixels
+
+Every sprite's edges are whole output pixels, so a pane is `pixels x 1080 / height` layout units.
 
 Outputs:
-    assets/skins/<skin>-<height>.png          the atlas for one skin and output height (RGBA, straight alpha)
-    assets/skins/<skin>-<height>.atlas.json   each pane's rectangle in that atlas
+    assets/skins/<file>-<height>.png          the atlas for one set (RGBA, straight alpha)
+    assets/skins/<file>-<height>.atlas.json   each pane's rectangle in that atlas
     assets/skins/sgpo-skins.bin               the skin blob the plugin embeds (format below)
-    src/skin_crisp.rs                         the skins' element tables
+    src/skin_crisp.rs                         the sets' element tables
 
 Blob (little-endian), read by `crates/sgpo-layout-merge` (`SkinBlob`):
     0x00 b"SGPOSKN2"
@@ -25,17 +41,16 @@ Blob (little-endian), read by `crates/sgpo-layout-merge` (`SkinBlob`):
          textures * 0xA0  BRTI headers, size and pointer fields zero
          zlib_len         zlib stream of the pixel data, each texture at the next data_align boundary
 
-Rasterising needs librsvg and cairo (the shared libraries, through ctypes) and Pillow; `check` without librsvg
-compares everything but the SVG rendering itself.
+Needs Pillow.
 """
-import ctypes
-import ctypes.util
 import io
 import json
 import math
+import os
 import struct
 import sys
 import zlib
+from array import array
 from pathlib import Path
 
 from PIL import Image
@@ -43,8 +58,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 SKINS = ROOT / 'assets' / 'skins'
 SKIN_FILES = ('switch_pro', 'gamecube')
+SET_NAMES = ('regular', 'compact')
 HEIGHTS = (1080, 720)
-GRID = 3
 GUTTER = 2
 PIC_LEN = 136
 MAT_LEN = 84
@@ -55,114 +70,311 @@ FORMAT_RGBA8_SRGB = 0x0B06
 MAGIC = b'SGPOSKN2'
 BLOB = SKINS / 'sgpo-skins.bin'
 TABLE = ROOT / 'src' / 'skin_crisp.rs'
-BUILDERS = {'static': 'crisp_static', 'button': 'crisp_button', 'stick': 'crisp_stick'}
+BUILDERS = {'static': 'crisp_static', 'released': 'crisp_released', 'pressed': 'crisp_button', 'stick': 'crisp_stick'}
+ORIGINALS_ENV = 'SGPO_ORIGINAL_SKINS'
+MARGIN = 32
+TO_LINEAR = [v / 255 / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in range(256)]
+
+
+class OriginalsUnavailable(Exception):
+    """The full-resolution originals are not on this machine: nothing can be resampled here."""
+
+
+def originals():
+    path = os.environ.get(ORIGINALS_ENV)
+    if not path or not Path(path).is_dir():
+        raise OriginalsUnavailable(f'{ORIGINALS_ENV} does not name a folder')
+    return Path(path)
 
 
 def load_skin(name):
     spec = json.loads((SKINS / f'{name}.json').read_text())
-    spec['file'] = name
-    width, height = spec['canvas']
-    if width % (2 * GRID) or height % (2 * GRID):
-        raise SystemExit(f'{name}: canvas {width}x{height} is not a multiple of {2 * GRID}')
-    for control in spec['controls']:
-        x, y, w, h = control['box']
-        if any(v % GRID for v in (x, y, w, h)) or x < 0 or y < 0 or x + w > width or y + h > height:
-            raise SystemExit(f"{name}: {control['pane']} box {control['box']} is off the {GRID}-unit grid or the canvas")
-        if any(v % GRID for v in control.get('move', ())):
-            raise SystemExit(f"{name}: {control['pane']} move {control['move']} is off the {GRID}-unit grid")
-        for height_key in spec['prefix'].values():
-            if len(height_key + control['pane']) > 23:
-                raise SystemExit(f"{name}: pane name {height_key + control['pane']} is longer than 23 bytes")
+    for group in spec['sets'].values():
+        for prefix in group['prefix'].values():
+            for control in spec['controls']:
+                if len(prefix + control['pane']) > 23:
+                    raise SystemExit(f"{name}: pane name {prefix + control['pane']} is longer than 23 bytes")
     return spec
 
 
-def scaled(value, height):
-    """A 1080p length in output pixels at `height` (exact: boxes are multiples of 3)."""
-    number = value * height
-    if number % 1080:
-        raise SystemExit(f'{value} units is not a whole number of pixels at {height}p')
-    return int(number // 1080)
+def sets():
+    """Every (spec, set name, height), in blob order: the regular sets of each skin, then the compact ones."""
+    specs = [load_skin(name) for name in SKIN_FILES]
+    return [(spec, name, height) for name in SET_NAMES for spec in specs for height in HEIGHTS]
 
 
-class RsvgUnavailable(Exception):
-    """librsvg or cairo is not installed: the SVGs cannot be rendered here."""
+def pixels_per_unit(spec, set_name, height):
+    return spec['sets'][set_name]['parts_scale'] * spec['root_scale'] * height / 1080
 
 
-class _Rect(ctypes.Structure):
-    _fields_ = [(name, ctypes.c_double) for name in ('x', 'y', 'width', 'height')]
+def rect(control, k, scale=1.0):
+    """The control's rectangle in output pixels from the skin's origin, y down: left, top, right, bottom."""
+    (cx, cy), (w, h) = control['centre'], control['size']
+    return ((cx - w * scale / 2) * k, -(cy + h * scale / 2) * k, (cx + w * scale / 2) * k, -(cy - h * scale / 2) * k)
 
 
-def _libraries():
-    """librsvg, cairo and gobject through ctypes (no Python binding needed)."""
-    found = {}
-    for key, name in (('rsvg', 'rsvg-2'), ('cairo', 'cairo'), ('gobject', 'gobject-2.0')):
-        path = ctypes.util.find_library(name)
-        if path is None:
-            raise RsvgUnavailable(f'lib{name} not found')
-        found[key] = ctypes.CDLL(path)
-    rsvg, cairo, gobject = found['rsvg'], found['cairo'], found['gobject']
-    pointer = ctypes.c_void_p
-    rsvg.rsvg_handle_new_from_file.restype = pointer
-    rsvg.rsvg_handle_new_from_file.argtypes = [ctypes.c_char_p, ctypes.POINTER(pointer)]
-    rsvg.rsvg_handle_render_layer.restype = ctypes.c_int
-    rsvg.rsvg_handle_render_layer.argtypes = [pointer, pointer, ctypes.c_char_p, ctypes.POINTER(_Rect),
-                                              ctypes.POINTER(pointer)]
-    rsvg.rsvg_handle_has_sub.restype = ctypes.c_int
-    rsvg.rsvg_handle_has_sub.argtypes = [pointer, ctypes.c_char_p]
-    cairo.cairo_image_surface_create.restype = pointer
-    cairo.cairo_image_surface_create.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
-    cairo.cairo_create.restype = pointer
-    cairo.cairo_create.argtypes = [pointer]
-    cairo.cairo_image_surface_get_data.restype = ctypes.POINTER(ctypes.c_ubyte)
-    cairo.cairo_image_surface_get_data.argtypes = [pointer]
-    cairo.cairo_image_surface_get_stride.restype = ctypes.c_int
-    cairo.cairo_image_surface_get_stride.argtypes = [pointer]
-    for call in (cairo.cairo_surface_flush, cairo.cairo_destroy, cairo.cairo_surface_destroy, gobject.g_object_unref):
-        call.restype = None
-        call.argtypes = [pointer]
-    return rsvg, cairo, gobject
+def bounds(*rects):
+    """The whole-pixel rectangle that holds every rectangle given."""
+    return (math.floor(min(r[0] for r in rects) + 1e-9), math.floor(min(r[1] for r in rects) + 1e-9),
+            math.ceil(max(r[2] for r in rects) - 1e-9), math.ceil(max(r[3] for r in rects) - 1e-9))
 
 
-def renderer_versions():
-    """librsvg's and cairo's versions, for PROVENANCE.md."""
-    rsvg, cairo, _ = _libraries()
-    numbers = [ctypes.c_uint.in_dll(rsvg, f'rsvg_{part}_version').value for part in ('major', 'minor', 'micro')]
-    cairo.cairo_version_string.restype = ctypes.c_char_p
-    return '.'.join(map(str, numbers)), cairo.cairo_version_string().decode()
-
-
-def render_layer(spec, layer, height):
-    """One SVG element alone, on the whole canvas at `height`, as straight-alpha RGBA."""
-    rsvg, cairo, gobject = _libraries()
-    width, rows = (scaled(v, height) for v in spec['canvas'])
-    handle = rsvg.rsvg_handle_new_from_file(str(SKINS / spec['svg']).encode(), None)
-    if not handle:
-        raise SystemExit(f"{spec['svg']}: librsvg could not read it")
-    surface = cairo.cairo_image_surface_create(0, width, rows)  # CAIRO_FORMAT_ARGB32
-    context = cairo.cairo_create(surface)
-    try:
-        if not rsvg.rsvg_handle_has_sub(handle, f'#{layer}'.encode()):
-            raise SystemExit(f"{spec['svg']}: no element with id {layer}")
-        viewport = _Rect(0, 0, width, rows)
-        if not rsvg.rsvg_handle_render_layer(handle, context, f'#{layer}'.encode(), ctypes.byref(viewport), None):
-            raise SystemExit(f"{spec['svg']}: rendering {layer} failed")
-        cairo.cairo_surface_flush(surface)
-        stride = cairo.cairo_image_surface_get_stride(surface)
-        data = ctypes.string_at(cairo.cairo_image_surface_get_data(surface), stride * rows)
-    finally:
-        cairo.cairo_destroy(context)
-        cairo.cairo_surface_destroy(surface)
-        gobject.g_object_unref(handle)
-    return Image.frombuffer('RGBa', (width, rows), data, 'raw', 'BGRa', stride, 1).convert('RGBA')
-
-
-def sprites(spec, height):
-    """Each control's sprite at `height`: (control, image), in draw order."""
+def geometry(spec, set_name, height):
+    """Every pane of the set, in draw order: (control, pane name, role, rectangle in whole output pixels from the
+    skin's origin). No image is needed. Roles: `static` (the background), `released` (a split button's released
+    look, pane `<name>_u`), `pressed` and `stick`."""
+    k = pixels_per_unit(spec, set_name, height)
+    baked = [c for c in spec['controls'] if c['kind'] == 'button' and not c.get('split')]
     out = []
     for control in spec['controls']:
-        x, y, w, h = (scaled(v, height) for v in control['box'])
-        out.append((control, render_layer(spec, control['layer'], height).crop((x, y, x + w, y + h))))
+        name = control['pane']
+        if control['kind'] == 'static':
+            out.append((control, name, 'static', bounds(rect(control, k), *(rect(b, k) for b in baked))))
+        elif control['kind'] == 'button':
+            if control.get('split'):
+                out.append((control, name + '_u', 'released', bounds(rect(control, k))))
+            out.append((control, name, 'pressed', bounds(rect(control, k), rect(control, k, spec['pressed_scale']))))
+        else:
+            out.append((control, name, 'stick', bounds(rect(control, k))))
     return out
+
+
+# --- images in linear light, premultiplied alpha ---------------------------------------------------------------
+
+class Layer:
+    """RGBA floats (linear light, premultiplied) over the pixel rectangle `box` = left, top, right, bottom."""
+
+    def __init__(self, box, channels):
+        self.box = box
+        self.channels = channels
+
+    @property
+    def size(self):
+        return self.box[2] - self.box[0], self.box[3] - self.box[1]
+
+
+class Original:
+    """A full-resolution image as four float planes with a transparent margin, ready to resample."""
+
+    def __init__(self, path):
+        image = Image.open(path).convert('RGBA')
+        self.size = image.size
+        data = image.tobytes()
+        alpha = [v / 255 for v in data[3::4]]
+        self.planes = []
+        for channel in range(3):
+            self.planes.append(self._plane(array('f', [TO_LINEAR[v] * a for v, a in zip(data[channel::4], alpha)])))
+        self.planes.append(self._plane(array('f', alpha)))
+
+    def _plane(self, values):
+        width, height = self.size
+        plane = Image.new('F', (width + 2 * MARGIN, height + 2 * MARGIN), 0.0)
+        plane.paste(Image.frombytes('F', self.size, values.tobytes()), (MARGIN, MARGIN))
+        return plane
+
+    def resample(self, where, box):
+        """The whole image laid over the rectangle `where` (floats, output pixels), as the pixels of `box`."""
+        width, height = self.size
+        sx, sy = width / (where[2] - where[0]), height / (where[3] - where[1])
+        source = (MARGIN + (box[0] - where[0]) * sx, MARGIN + (box[1] - where[1]) * sy,
+                  MARGIN + (box[2] - where[0]) * sx, MARGIN + (box[3] - where[1]) * sy)
+        size = (box[2] - box[0], box[3] - box[1])
+        planes = [list(plane.resize(size, Image.LANCZOS, box=source).get_flattened_data()) for plane in self.planes]
+        alpha = [min(1.0, max(0.0, a)) for a in planes[3]]
+        return Layer(box, [[min(a, max(0.0, v)) for v, a in zip(plane, alpha)] for plane in planes[:3]] + [alpha])
+
+
+def blank(box):
+    count = (box[2] - box[0]) * (box[3] - box[1])
+    return Layer(box, [[0.0] * count for _ in range(4)])
+
+
+def over(target, layer, opacity=1.0):
+    """Blend `layer` at `opacity` over `target`, in place, where they overlap."""
+    left, top = max(target.box[0], layer.box[0]), max(target.box[1], layer.box[1])
+    right, bottom = min(target.box[2], layer.box[2]), min(target.box[3], layer.box[3])
+    if left >= right or top >= bottom:
+        return
+    tw, lw = target.size[0], layer.size[0]
+    for y in range(top, bottom):
+        t0 = (y - target.box[1]) * tw + left - target.box[0]
+        l0 = (y - layer.box[1]) * lw + left - layer.box[0]
+        keep = [1.0 - a * opacity for a in layer.channels[3][l0:l0 + right - left]]
+        for channel in range(4):
+            source, dest = layer.channels[channel], target.channels[channel]
+            dest[t0:t0 + right - left] = [s * opacity + d * q for s, d, q in
+                                          zip(source[l0:l0 + right - left], dest[t0:t0 + right - left], keep)]
+
+
+def crop(layer, box):
+    out = blank(box)
+    over(out, layer)
+    return out
+
+
+def to_srgb(value):
+    return 12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def to_image(layer):
+    """Straight-alpha sRGB RGBA8; a fully transparent pixel is zero."""
+    out = bytearray()
+    for r, g, b, a in zip(*layer.channels):
+        alpha = round(a * 255)
+        if alpha == 0:
+            out += b'\0\0\0\0'
+        else:
+            out += bytes(min(255, max(0, round(255 * to_srgb(min(1.0, v / a))))) for v in (r, g, b)) + bytes((alpha,))
+    return Image.frombytes('RGBA', layer.size, bytes(out))
+
+
+def from_image(image, box):
+    """The layer the game composes from a sprite's RGBA8 pixels."""
+    data = image.tobytes()
+    alpha = [v / 255 for v in data[3::4]]
+    return Layer(box, [[TO_LINEAR[v] * a for v, a in zip(data[channel::4], alpha)] for channel in range(3)] + [alpha])
+
+
+# --- the original look, and the sprites that reproduce it ------------------------------------------------------
+
+class Scene:
+    """One set's original art, resampled layer by layer onto the output pixel grid."""
+
+    def __init__(self, spec, set_name, height, source=None):
+        self.spec, self.set_name, self.height = spec, set_name, height
+        self.k = pixels_per_unit(spec, set_name, height)
+        self.entries = geometry(spec, set_name, height)
+        folder = originals() / spec['source']
+        self.source = source if source is not None else {}
+        for control in spec['controls']:
+            if control['image'] not in self.source:
+                self.source[control['image']] = Original(folder / f"{control['image']}.png")
+        self.layers = {}
+
+    def layer(self, control, scale=1.0):
+        key = (control['pane'], scale)
+        if key not in self.layers:
+            where = rect(control, self.k, scale)
+            self.layers[key] = self.source[control['image']].resample(where, bounds(where))
+        return self.layers[key]
+
+    def look(self, box, pressed=None, sticks=False, only=None):
+        """What v0.4.0 drew in `box`: the pad, then each button in table order (released: its image at
+        `released_alpha`; `pressed`: at full opacity and `pressed_scale`), then the stick caps if asked for.
+        `only`, when given, tells which buttons to draw."""
+        out = blank(box)
+        released = self.spec['released_alpha'] / 255
+        for control in self.spec['controls']:
+            if control['kind'] == 'static':
+                over(out, self.layer(control))
+            elif control['kind'] == 'button':
+                if only is not None and not only(control):
+                    continue
+                if control['pane'] == pressed:
+                    over(out, self.layer(control, self.spec['pressed_scale']))
+                else:
+                    over(out, self.layer(control), released)
+            elif sticks:
+                over(out, self.layer(control))
+        return out
+
+    def sprites(self):
+        """(pane name, image) per pane in draw order.
+
+        The background holds the released look of every button that is not split. A pressed sprite is solved
+        against what is under it when it is drawn (the background and the released sprites of the split buttons
+        before it) so that the result is v0.4.0's picture with that button pressed."""
+        order = [control['pane'] for control in self.spec['controls']]
+        released = self.spec['released_alpha'] / 255
+        out, under = [], None
+        for control, name, role, box in self.entries:
+            if role == 'static':
+                image = to_image(self.look(box, only=lambda c: not c.get('split')))
+                under = from_image(image, box)
+            elif role in ('released', 'stick'):
+                image = to_image(crop(self.layer(control), box))
+            else:
+                here = order.index(control['pane'])
+                earlier = [c for c in self.spec['controls'][:here] if c.get('split')]
+                below = crop(under, box)
+                for other in earlier:
+                    over(below, from_image(to_image(crop(self.layer(other), bounds(rect(other, self.k)))),
+                                           bounds(rect(other, self.k))), released)
+                want = self.look(box, pressed=control['pane'],
+                                 only=lambda c: not c.get('split') or order.index(c['pane']) <= here)
+                image = to_image(solve(below, want))
+            out.append((name, image))
+        return out
+
+    def drawn(self, sprites, box, pressed=None):
+        """What the plugin draws in `box` from `sprites` with `pressed` held (the stick caps left out)."""
+        out = blank(box)
+        released = self.spec['released_alpha'] / 255
+        images = dict(sprites)
+        for control, name, role, pane_box in self.entries:
+            layer = from_image(images[name], pane_box)
+            if role == 'static':
+                over(out, layer)
+            elif role == 'released' and control['pane'] != pressed:
+                over(out, layer, released)
+            elif role == 'pressed' and control['pane'] == pressed:
+                over(out, layer)
+        return out
+
+    def errors(self, sprites):
+        """The largest difference from v0.4.0's picture, in 8-bit sRGB steps over a black and a white backdrop:
+        with nothing pressed (`released`) and with each button pressed alone."""
+        whole = bounds(*(box for _, _, _, box in self.entries))
+        out = {'released': difference(self.drawn(sprites, whole), self.look(whole))}
+        for control, name, role, box in self.entries:
+            if role == 'pressed':
+                out[name] = difference(self.drawn(sprites, box, name), self.look(box, pressed=name))
+        return out
+
+
+def solve(under, want):
+    """The layer which, blended over `under`, gives `want` over any backdrop (clamped where none exists)."""
+    out = blank(want.box)
+    for index, (ua, wa) in enumerate(zip(under.channels[3], want.channels[3])):
+        colours = [(under.channels[c][index], want.channels[c][index]) for c in range(3)]
+        if abs(wa - ua) < 1e-6 and all(abs(w - u) < 1e-6 for u, w in colours):
+            continue
+        # One opacity lets the same share of the backdrop through. A sprite can only add light up to its own
+        # opacity and only remove what it covers, so where the colours need more, the opacities that would make
+        # each colour exact are tried too, and the one with the smallest visible error wins.
+        candidates = [1.0 if ua > 1 - 1e-6 else max(0.0, 1 - (1 - wa) / (1 - ua))]
+        for u, w in colours:
+            if w > u and u < 1:
+                candidates.append((w - u) / (1 - u))
+            elif w < u:
+                candidates.append(1 - w / u)
+        best = None
+        for alpha in candidates:
+            alpha = min(1.0, max(0.0, alpha))
+            sprite = [min(alpha, max(0.0, w - (1 - alpha) * u)) for u, w in colours]
+            through = (1 - alpha) * (1 - ua)
+            error = max(abs(to_srgb(min(1.0, p + (1 - alpha) * u + through * backdrop))
+                            - to_srgb(min(1.0, w + (1 - wa) * backdrop)))
+                        for p, (u, w) in zip(sprite, colours) for backdrop in (0.0, 1.0))
+            if best is None or error < best[0]:
+                best = (error, alpha, sprite)
+        out.channels[3][index] = best[1]
+        for c in range(3):
+            out.channels[c][index] = best[2][c]
+    return out
+
+
+def difference(got, want):
+    """The largest difference between two layers, in 8-bit sRGB steps, each seen over a black and over a white
+    backdrop."""
+    worst = 0.0
+    for index in range(len(want.channels[3])):
+        for backdrop in (0.0, 1.0):
+            for c in range(3):
+                a = got.channels[c][index] + (1 - got.channels[3][index]) * backdrop
+                b = want.channels[c][index] + (1 - want.channels[3][index]) * backdrop
+                worst = max(worst, abs(to_srgb(min(1.0, a)) - to_srgb(min(1.0, b))) * 255)
+    return round(worst, 2)
 
 
 def pack(sizes):
@@ -182,17 +394,19 @@ def pack(sizes):
     return (width, y + shelf), places
 
 
-def atlas(spec, height):
-    """The packed atlas image for one skin and height, and each pane's rectangle in it."""
-    items = sprites(spec, height)
+def atlas(scene):
+    """The packed atlas image for one set, each pane's rectangle in it, and its differences from v0.4.0's look."""
+    items = scene.sprites()
     (width, rows), places = pack([image.size for _, image in items])
     sheet = Image.new('RGBA', (width, rows), (0, 0, 0, 0))
     rects = {}
-    for (control, image), (x, y) in zip(items, places):
+    for (name, image), (x, y) in zip(items, places):
         sheet.paste(image, (x, y))
-        rects[control['pane']] = [x, y, image.width, image.height]
-    return sheet, rects
+        rects[name] = [x, y, image.width, image.height]
+    return sheet, rects, scene.errors(items)
 
+
+# --- the blob ---------------------------------------------------------------------------------------------------
 
 def block_height_log2(rows):
     """Tegra block-linear block height for a surface `rows` high (in blocks of 8 rows), as BNTX tools pick it."""
@@ -287,60 +501,34 @@ def brti(width, rows, log2, size):
     return bytes(header)
 
 
-def sets():
-    normal = [(load_skin(name), height) for name in SKIN_FILES for height in HEIGHTS]
-    return normal + [(compact_switch(height), height) for height in HEIGHTS]
-
-
-def compact_switch(height):
-    """Rasterise the same SVG into the compact HUD's actual viewport, never resize an atlas."""
-    spec = load_skin('switch_pro')
-    w, h = spec['canvas']
-    width = round(269 * height / 1080)
-    rows = round(width * h / w)
-    scale = min(width / w, rows / h)  # librsvg's default xMidYMid meet
-    dx, dy = (width - w * scale) / 2, (rows - h * scale) / 2
+def panes(spec, set_name, height):
+    """(control, pane name, role, centre, size, travel) per pane in layout units from the skin root, y up."""
     unit = 1080 / height
-    for control in spec['controls']:
-        x, y, cw, ch = control['box']
-        left, top = math.floor(x * scale + dx), math.floor(y * scale + dy)
-        right, bottom = math.ceil((x + cw) * scale + dx), math.ceil((y + ch) * scale + dy)
-        if control['pane'] == 'background':
-            left, top, right, bottom = 0, 0, width, rows
-        control['box'] = [n * unit for n in (left, top, right - left, bottom - top)]
-        if 'move' in control:
-            control['move'] = [round(v * scale) * unit for v in control['move']]
-    spec.update(file='switch_pro-compact', table='SWITCH_PRO_COMPACT',
-                prefix={'1080': 'sgpo_c10_', '720': 'sgpo_c72_'},
-                texture={'1080': 'tex_sgpo_c10', '720': 'tex_sgpo_c72'},
-                canvas=(width * unit, rows * unit),
-                anchor=((width // 2) * unit, (rows // 2) * unit))
-    return spec
-
-
-def centre(spec, control):
-    # The anchor, not necessarily the canvas midpoint for odd rasters, lands on a whole pixel.
-    ox, oy = spec.get('anchor', (spec['canvas'][0] / 2, spec['canvas'][1] / 2))
-    x, y, w, h = control['box']
-    return x + w / 2 - ox, oy - (y + h / 2)
+    travel = spec['sets'][set_name]['parts_scale'] * spec['root_scale']
+    out = []
+    for control, name, role, (left, top, right, bottom) in geometry(spec, set_name, height):
+        move = tuple(v * travel for v in control['move']) if role == 'stick' else None
+        out.append((control, name, role, ((left + right) / 2 * unit, -(top + bottom) / 2 * unit),
+                    ((right - left) * unit, (bottom - top) * unit), move))
+    return out
 
 
 def build_blob(atlases):
-    """The blob from `atlases`: one (spec, height, image, rects) per set, in `sets()` order."""
+    """The blob from `atlases`: one (spec, set name, height, image, rects) per set, in `sets()` order."""
     names, pics, mats, headers, data = [], [], [], [], bytearray()
-    for index, (spec, height, image, rects) in enumerate(atlases):
-        texture = spec['texture'][str(height)]
+    for index, (spec, set_name, height, image, rects) in enumerate(atlases):
+        group = spec['sets'][set_name]
+        texture = group['texture'][str(height)]
         names.append(texture.encode())
         mats.append(mat1_entry('mat' + texture[3:], index))
         pixels, log2 = swizzle_rgba8(image)
         headers.append(brti(image.width, image.height, log2, len(pixels)))
         data += bytes(-len(data) % DATA_ALIGN)
         data += pixels
-        for control in spec['controls']:
-            w, h = control['box'][2:]
-            ax, ay, aw, ah = rects[control['pane']]
+        for _, name, _, centre, size, _ in panes(spec, set_name, height):
+            ax, ay, aw, ah = rects[name]
             uv = (ax / image.width, ay / image.height, (ax + aw) / image.width, (ay + ah) / image.height)
-            pics.append(pic1(spec['prefix'][str(height)] + control['pane'], centre(spec, control), (w, h), index, uv))
+            pics.append(pic1(group['prefix'][str(height)] + name, centre, size, index, uv))
     packed = zlib.compress(bytes(data), 9)
     out = bytearray(MAGIC)
     out += struct.pack('<HHHH', len(pics), PIC_LEN, MAT_LEN, MAT_TEXMAP)
@@ -384,29 +572,38 @@ def parse_blob(blob):
             'texmap': texmap, 'align': align, 'data_len': data_len}
 
 
+def number(value):
+    return repr(float(round(value, 6)))
+
+
 def rust_table(atlases):
-    """`src/skin_crisp.rs`: one element table per skin and output height."""
+    """`src/skin_crisp.rs`: one element table per set."""
     lines = [
         '// Generated by `python3 tools/crisp_skin.py build` from assets/skins/*.json. Do not edit by hand.',
         '//',
-        '// Dimensions are layout units. Each output uses a native raster and whole-pixel pane edges.',
+        '// Positions and sizes are layout units from the skin root. Each set is the original art scaled offline to',
+        '// the pixels it is drawn at, so every pane edge is a whole output pixel: 1 unit docked, 1.5 handheld.',
         '',
         'use crate::input::ControlId;',
-        'use crate::skin::{crisp_button, crisp_static, crisp_stick, SkinElement};',
+        'use crate::skin::{crisp_button, crisp_pressed, crisp_released, crisp_static, crisp_stick, SkinElement};',
     ]
-    for spec, height, _, _ in atlases:
-        prefix = spec['prefix'][str(height)]
+    for spec, set_name, height, _, _ in atlases:
+        group = spec['sets'][set_name]
+        prefix = group['prefix'][str(height)]
+        rows = panes(spec, set_name, height)
         lines += ['', '#[rustfmt::skip]',
-                  f"pub(crate) const {spec['table']}_{height}: [SkinElement; {len(spec['controls'])}] = ["]
-        for control in spec['controls']:
-            w, h = map(float, control['box'][2:])
-            cx, cy = centre(spec, control)
-            head = f"{BUILDERS[control['kind']]}(ControlId::{control['control']}, b\"{prefix}{control['pane']}\\0\""
-            if control['kind'] == 'stick':
-                mx, my = control['move']
-                lines.append(f'    {head}, ({cx}, {cy}), ({w}, {h}), ({mx:.1f}, {my:.1f})),')
+                  f"pub(crate) const {group['table']}_{height}: [SkinElement; {len(rows)}] = ["]
+        for control, name, role, (cx, cy), (w, h), move in rows:
+            builder = BUILDERS[role] if role != 'pressed' or not control.get('split') else 'crisp_pressed'
+            head = f"{builder}(ControlId::{control['control']}, b\"{prefix}{name}\\0\""
+            place = f'{number(cx)}, {number(cy)}, {number(w)}, {number(h)}'
+            if move:
+                lines.append(f'    {head}, ({number(cx)}, {number(cy)}), ({number(w)}, {number(h)}), '
+                             f'({number(move[0])}, {number(move[1])})),')
+            elif builder in ('crisp_released', 'crisp_pressed'):
+                lines.append(f"    {head}, {place}, {spec['released_alpha']}),")
             else:
-                lines.append(f'    {head}, {cx}, {cy}, {w}, {h}),')
+                lines.append(f'    {head}, {place}),')
         lines.append('];')
     return '\n'.join(lines) + '\n'
 
@@ -417,34 +614,48 @@ def png_bytes(image):
     return out.getvalue()
 
 
-def rect_json(spec, height, image, rects):
-    return json.dumps({'skin': spec['skin'], 'height': height, 'size': list(image.size), 'panes': rects},
-                      indent=1) + '\n'
+def rect_json(spec, set_name, height, image, rects):
+    return json.dumps({'skin': spec['skin'], 'set': set_name, 'height': height, 'size': list(image.size),
+                       'panes': rects}, indent=1) + '\n'
+
+
+def file_stem(spec, set_name, height):
+    return f"{spec['sets'][set_name]['file']}-{height}"
 
 
 def rendered():
-    return [(spec, height, *atlas(spec, height)) for spec, height in sets()]
+    """Every set resampled from the originals: (spec, set name, height, image, rects, residuals)."""
+    out, sources = [], {}
+    for spec, set_name, height in sets():
+        scene = Scene(spec, set_name, height, sources.setdefault(spec['skin'], {}))
+        out.append((spec, set_name, height, *atlas(scene)))
+    return out
 
 
 def committed():
-    """The sets with the committed atlases and rectangles instead of a fresh rendering."""
+    """The sets with the committed atlases and rectangles instead of a fresh resampling."""
     out = []
-    for spec, height in sets():
-        image = Image.open(SKINS / f"{spec['file']}-{height}.png").convert('RGBA')
-        rects = json.loads((SKINS / f"{spec['file']}-{height}.atlas.json").read_text())['panes']
-        out.append((spec, height, image, rects))
+    for spec, set_name, height in sets():
+        stem = file_stem(spec, set_name, height)
+        image = Image.open(SKINS / f'{stem}.png').convert('RGBA')
+        rects = json.loads((SKINS / f'{stem}.atlas.json').read_text())['panes']
+        out.append((spec, set_name, height, image, rects))
     return out
 
 
 def build():
     atlases = rendered()
-    for spec, height, image, rects in atlases:
-        (SKINS / f"{spec['file']}-{height}.png").write_bytes(png_bytes(image))
-        (SKINS / f"{spec['file']}-{height}.atlas.json").write_text(rect_json(spec, height, image, rects))
-        print(f"{spec['file']}-{height}.png: {image.width}x{image.height}, {len(rects)} panes")
-    blob = build_blob(atlases)
+    for spec, set_name, height, image, rects, residuals in atlases:
+        stem = file_stem(spec, set_name, height)
+        (SKINS / f'{stem}.png').write_bytes(png_bytes(image))
+        (SKINS / f'{stem}.atlas.json').write_text(rect_json(spec, set_name, height, image, rects))
+        print(f'{stem}.png: {image.width}x{image.height}, {len(rects)} panes, pad {rects["background"][2:]} px; '
+              f'against the v0.4.0 look: released {residuals["released"]}, pressed at most '
+              f'{max(v for k, v in residuals.items() if k != "released")} of 255')
+    plain = [entry[:5] for entry in atlases]
+    blob = build_blob(plain)
     BLOB.write_bytes(blob)
-    TABLE.write_text(rust_table(atlases))
+    TABLE.write_text(rust_table(plain))
     parsed = parse_blob(blob)
     print(f"{BLOB.name}: {len(blob)} B; {len(parsed['pics'])} panes, {len(parsed['mats'])} materials, "
           f"{len(parsed['names'])} textures, {parsed['data_len']} B of pixels")
@@ -462,21 +673,23 @@ def check():
     kept = committed()
     try:
         fresh = rendered()
-    except RsvgUnavailable as error:
-        print(f'note: SVG rendering unavailable ({error}); comparing from the committed atlases', file=sys.stderr)
+    except OriginalsUnavailable as error:
+        print(f'note: {error}; comparing the blob, the table and the packing with the committed atlases',
+              file=sys.stderr)
         fresh = None
-    for index, (spec, height, image, rects) in enumerate(kept):
-        label = f"{spec['file']}-{height}"
+    for index, (spec, set_name, height, image, rects) in enumerate(kept):
+        label = file_stem(spec, set_name, height)
         if fresh is not None:
-            _, _, new_image, new_rects = fresh[index]
+            new_image, new_rects = fresh[index][3:5]
             if new_image.size != image.size or new_image.tobytes() != image.tobytes():
-                problems.append(f'{label}.png differs from the SVG rendering')
+                problems.append(f'{label}.png differs from the resampled originals')
             if new_rects != rects:
                 problems.append(f'{label}.atlas.json differs from the packing')
         else:
-            sizes = [(scaled(c['box'][2], height), scaled(c['box'][3], height)) for c in spec['controls']]
+            entries = geometry(spec, set_name, height)
+            sizes = [(box[2] - box[0], box[3] - box[1]) for _, _, _, box in entries]
             (width, rows), places = pack(sizes)
-            expected = {c['pane']: [x, y, w, h] for c, (x, y), (w, h) in zip(spec['controls'], places, sizes)}
+            expected = {name: [x, y, w, h] for (_, name, _, _), (x, y), (w, h) in zip(entries, places, sizes)}
             if expected != rects or (width, rows) != image.size:
                 problems.append(f'{label}.atlas.json or the atlas size differs from the packing')
     if not same_blob(BLOB.read_bytes(), build_blob(kept)):
@@ -486,39 +699,12 @@ def check():
     return problems
 
 
-def sheets(out_dir):
-    """Contact sheets: released, everything pressed, and the stick caps, at 1x and 4x, on two backgrounds."""
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for name in SKIN_FILES:
-        spec = load_skin(name)
-        rows = []
-        for height in HEIGHTS:
-            items = sprites(spec, height)
-            canvas = tuple(scaled(v, height) for v in spec['canvas'])
-            released = Image.new('RGBA', canvas, (0, 0, 0, 0))
-            pressed = Image.new('RGBA', canvas, (0, 0, 0, 0))
-            for control, image in items:
-                at = (scaled(control['box'][0], height), scaled(control['box'][1], height))
-                if control['kind'] != 'button':
-                    released.alpha_composite(image, at)
-                pressed.alpha_composite(image, at)
-            rows.append((height, released, pressed))
-        scale = 4
-        pad = 12
-        width = max(r.width for _, r, _ in rows) * (1 + scale) + 3 * pad
-        total = sum(r.height * scale + pad for _, r, _ in rows) * 2 + pad
-        for label, colour in (('grey', (128, 128, 128, 255)), ('dark', (30, 44, 58, 255))):
-            sheet = Image.new('RGBA', (width, total), colour)
-            y = pad
-            for _, released, pressed in rows:
-                for image in (released, pressed):
-                    sheet.alpha_composite(image, (pad, y))
-                    big = image.resize((image.width * scale, image.height * scale), Image.NEAREST)
-                    sheet.alpha_composite(big, (2 * pad + image.width, y))
-                    y += image.height * scale + pad
-            sheet.convert('RGB').save(out / f'sheet-{name}-{label}.png')
-            print(out / f'sheet-{name}-{label}.png')
+def report():
+    for spec, set_name, height, _, _, residuals in rendered():
+        worst = max(residuals, key=residuals.get)
+        print(f'{file_stem(spec, set_name, height)}: largest difference from the v0.4.0 look {residuals[worst]} of 255 '
+              f'({worst}); released {residuals["released"]}; '
+              f'{sum(1 for v in residuals.values() if v > 1.0)} of {len(residuals)} states above 1')
 
 
 def main(argv):
@@ -530,8 +716,8 @@ def main(argv):
         for problem in problems:
             print(problem)
         return 1 if problems else 0
-    elif command == 'sheets' and len(argv) > 2:
-        sheets(argv[2])
+    elif command == 'report':
+        report()
     else:
         print(__doc__)
         return 2

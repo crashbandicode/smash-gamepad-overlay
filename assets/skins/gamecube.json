@@ -1,25 +1,29 @@
 {
   "skin": "gamecube_tron_builtin",
   "table": "GAMECUBE",
-  "svg": "gamecube.svg",
-  "prefix": {"1080": "sgpo_g10_", "720": "sgpo_g72_"},
-  "texture": {"1080": "tex_sgpo_g10", "720": "tex_sgpo_g72"},
-  "canvas": [300, 108],
+  "source": "gamecube_tron",
+  "root_scale": 0.62,
+  "released_alpha": 70,
+  "pressed_scale": 1.05,
+  "sets": {
+    "regular": {"parts_scale": 0.55, "file": "gamecube", "table": "GAMECUBE", "prefix": {"1080": "sgpo_g10_", "720": "sgpo_g72_"}, "texture": {"1080": "tex_sgpo_g10", "720": "tex_sgpo_g72"}},
+    "compact": {"parts_scale": 0.5, "file": "gamecube-compact", "table": "GAMECUBE_COMPACT", "prefix": {"1080": "sgpo_s10_", "720": "sgpo_s72_"}, "texture": {"1080": "tex_sgpo_s10", "720": "tex_sgpo_s72"}}
+  },
   "controls": [
-    {"pane": "background", "control": "SkinBackground", "kind": "static", "layer": "base", "box": [0, 0, 300, 108]},
-    {"pane": "a", "control": "A", "kind": "button", "layer": "p-a", "box": [225, 42, 42, 42]},
-    {"pane": "b", "control": "B", "kind": "button", "layer": "p-b", "box": [198, 66, 24, 24]},
-    {"pane": "x", "control": "X", "kind": "button", "layer": "p-x", "box": [273, 42, 24, 42]},
-    {"pane": "y", "control": "Y", "kind": "button", "layer": "p-y", "box": [219, 15, 42, 24]},
-    {"pane": "zr", "control": "ZR", "kind": "button", "layer": "p-zr", "box": [258, 9, 33, 24]},
-    {"pane": "plus", "control": "Plus", "kind": "button", "layer": "p-plus", "box": [171, 12, 24, 24]},
-    {"pane": "r_trigger", "control": "GcRTrigger", "kind": "button", "layer": "p-r_trigger", "box": [78, 6, 75, 21]},
-    {"pane": "l_trigger", "control": "GcLTrigger", "kind": "button", "layer": "p-l_trigger", "box": [3, 6, 75, 21]},
-    {"pane": "dpad_up", "control": "DpadUp", "kind": "button", "layer": "p-dpad_up", "box": [165, 45, 12, 18]},
-    {"pane": "dpad_down", "control": "DpadDown", "kind": "button", "layer": "p-dpad_down", "box": [165, 69, 12, 18]},
-    {"pane": "dpad_left", "control": "DpadLeft", "kind": "button", "layer": "p-dpad_left", "box": [150, 60, 18, 12]},
-    {"pane": "dpad_right", "control": "DpadRight", "kind": "button", "layer": "p-dpad_right", "box": [174, 60, 18, 12]},
-    {"pane": "lstick", "control": "LeftStickDot", "kind": "stick", "layer": "s-lstick", "box": [24, 48, 30, 30], "move": [18, 18]},
-    {"pane": "cstick", "control": "RightStickDot", "kind": "stick", "layer": "s-cstick", "box": [102, 51, 24, 24], "move": [15, 15]}
+    {"pane": "background", "control": "SkinBackground", "kind": "static", "image": "background", "centre": [0.0, 0.0], "size": [883.0, 307.0], "texels": [884, 308]},
+    {"pane": "a", "control": "A", "kind": "button", "image": "a", "centre": [286.0, -38.0], "size": [117.0, 117.0], "split": true, "texels": [116, 116]},
+    {"pane": "b", "control": "B", "kind": "button", "image": "b", "centre": [176.5, -75.5], "size": [74.0, 74.0], "split": true, "texels": [76, 76]},
+    {"pane": "x", "control": "X", "kind": "button", "image": "x", "centre": [393.5, -26.0], "size": [70.0, 125.0], "split": true, "texels": [72, 128]},
+    {"pane": "y", "control": "Y", "kind": "button", "image": "y", "centre": [266.5, 63.0], "size": [124.0, 73.0], "split": true, "texels": [128, 76]},
+    {"pane": "zr", "control": "ZR", "kind": "button", "image": "zr", "centre": [378.0, 91.5], "size": [87.0, 72.0], "split": true, "texels": [88, 72]},
+    {"pane": "plus", "control": "Plus", "kind": "button", "image": "plus", "centre": [94.5, 85.5], "size": [58.0, 58.0], "split": true, "texels": [60, 60]},
+    {"pane": "gc_r_trigger", "control": "GcRTrigger", "kind": "button", "image": "gc_r_trigger", "centre": [-107.0, 107.0], "size": [207.0, 39.0], "split": true, "texels": [632, 120]},
+    {"pane": "gc_l_trigger", "control": "GcLTrigger", "kind": "button", "image": "gc_l_trigger", "centre": [-324.5, 107.0], "size": [208.0, 39.0], "split": true, "texels": [632, 120]},
+    {"pane": "dpad_up", "control": "DpadUp", "kind": "button", "image": "dpad_up", "centre": [60.5, -8.0], "size": [38.0, 51.0], "split": true, "texels": [40, 52]},
+    {"pane": "dpad_down", "control": "DpadDown", "kind": "button", "image": "dpad_down", "centre": [60.5, -79.0], "size": [38.0, 51.0], "split": true, "texels": [40, 52]},
+    {"pane": "dpad_left", "control": "DpadLeft", "kind": "button", "image": "dpad_left", "centre": [25.0, -43.5], "size": [51.0, 38.0], "split": true, "texels": [52, 40]},
+    {"pane": "dpad_right", "control": "DpadRight", "kind": "button", "image": "dpad_right", "centre": [96.0, -43.0], "size": [51.0, 37.0], "split": true, "texels": [52, 40]},
+    {"pane": "lstick", "control": "LeftStickDot", "kind": "stick", "image": "left_stick_dot", "centre": [-326.0, -23.0], "size": [113.0, 113.0], "move": [56.0, 56.0], "texels": [116, 116]},
+    {"pane": "cstick", "control": "RightStickDot", "kind": "stick", "image": "right_stick_dot", "centre": [-108.5, -24.5], "size": [80.0, 80.0], "move": [50.0, 50.0], "texels": [80, 80]}
   ]
 }

@@ -43,11 +43,13 @@ load ([Textured skins](#textured-skins-drawn-at-their-own-size)).
 
 ## Textured skins: drawn at their own size
 
-Since 0.5.0 the two textured skins are the project's own vector art
-(`assets/skins/*.svg`), rasterised at exactly the size they are drawn: one
-RGBA8 atlas per skin for 1080p output (docked) and one for 720p (handheld).
-The layout space is 1920 x 1080 units with its origin at the screen centre, so
-one unit is one pixel docked and two thirds of a pixel handheld.
+Since 0.5.0 the two textured skins are drawn one texel per screen pixel. The
+art is v0.4.0's, unchanged: each original image is scaled once, offline, to
+the pixels it is drawn at. There are eight sets, one RGBA8 atlas each: two
+skins, two HUD sizes (P1's part, and the smaller part the game uses with five
+to eight players) and two output heights (1080p docked, 720p handheld). The
+layout space is 1920 x 1080 units with its origin at the screen centre, so one
+unit is one pixel docked and two thirds of a pixel handheld.
 
 - **Why:** up to v0.4.0 each skin texture was 3 to 13 times larger than the
   area it was drawn in, with one mip level and a bilinear sampler. The Switch
@@ -56,38 +58,53 @@ one unit is one pixel docked and two thirds of a pixel handheld.
   landed on 23 pixels. A bilinear sampler reads four texels per pixel, so most
   of each letter's texels were skipped and its edges broke up.
   `python3 tools/skin_scale_check.py` prints the ratio for every pane and
-  fails unless each is exactly 1.
-- **Art and atlases:** `python3 tools/crisp_skin.py build` renders each SVG
-  element with librsvg at 1080p scale 1 and at 720p scale 2/3, packs the
-  sprites into `assets/skins/<skin>-<height>.png`, and writes the skin blob
-  `assets/skins/sgpo-skins.bin` (114 panes, 6 materials, 6 textures) and the
-  element tables `src/skin_crisp.rs`. Every sprite's box in
-  `assets/skins/<skin>.json` is a multiple of 3 units, which is 3 pixels at
-  1080p and 2 at 720p, so one pane geometry covers whole pixels at both
-  heights. The compact Switch set instead rounds the SVG viewport to native pixels
-  and crops each layer at integer edges. `crisp_skin.py check` fails when a generated file is stale.
-  Provenance: `assets/skins/PROVENANCE.md`.
+  fails unless each is 1.
+- **Sizes:** exactly v0.4.0's. A set's scale is the HUD part's scale (0.55,
+  or 0.5 with five to eight players) times the skin's root scale (0.42 Switch,
+  0.62 GameCube) times height / 1080. The Switch pad is 295.68 x 222.92 pixels
+  at 1080p in a 296 x 224 sprite (268.8 wide in a 270 x 204 sprite with five
+  to eight players), the GameCube pad 301.1 x 104.7 in 302 x 106 (274 x 96);
+  handheld is two thirds of each. `tools/tests/test_faithful_skin.py` holds
+  the sizes.
+- **Scaling:** `python3 tools/crisp_skin.py build` resamples each original
+  image with a Lanczos filter, in linear light with premultiplied alpha,
+  straight into the rectangle v0.4.0 drew it in on the output pixel grid, and
+  crops each sprite at whole pixels. It writes the atlases
+  `assets/skins/<skin>[-compact]-<height>.png`, the skin blob
+  `assets/skins/sgpo-skins.bin` (212 panes, 8 materials, 8 textures) and the
+  element tables `src/skin_crisp.rs`. The full-resolution originals are not
+  in the repository; `SGPO_ORIGINAL_SKINS` names their folder. Without it,
+  `crisp_skin.py check` compares the blob, the tables and the packing with
+  the committed atlases. Details: `assets/skins/PROVENANCE.md`.
+- **Released and pressed looks:** v0.4.0 drew a released button as its image
+  at 70/255 over the pad and a pressed one at full opacity and 1.05 of its
+  size, blended in linear light. Scaling a pane at draw time would resample
+  it, so the looks are made offline. The pad's sprite carries the released
+  look of most buttons. A pressed button is a sprite of its own, shown only
+  while pressed, computed so that over what is under it the result is
+  v0.4.0's pressed picture. Where a pressed button would have to uncover a
+  transparent part of the pad (the Switch shoulder buttons and L3, every
+  GameCube button), the released look is a pane of its own instead, hidden
+  while the button is pressed. `python3 tools/crisp_skin.py report` prints,
+  for every set, the largest difference from v0.4.0's picture with nothing
+  pressed and with each button pressed: at most 7 of 255, in a few faint
+  edge pixels where 8-bit opacity is the limit.
 - **Placement:** a skin marked `crisp` ignores the placement's scale. Each
   frame the plugin reads the global matrix of the skin root's parent and sets
   the root's scale to its inverse and its position to the nearest multiple of
   3 units on screen (`crates/sgpo-ui-cache-metadata/src/crisp.rs`), so every
   texel lands on one pixel wherever the game puts the HUD part. A parent that
   is rotated, mirrored or not yet computed gets the plain placement at scale
-  1. The original Eden evidence recorded the transform; the shipped HUD update does not log it.
-- **Output height:** `nn::oe::GetOperationMode()` is asked at boot, at each
-  match start and every 120 scene updates (`src/output.rs`). In handheld mode
-  the `…@720` variant of the skin is active: the same geometry (the compact
-  Switch set has its own table for each height), the 720p
-  panes. The change goes through the ordinary skin swap.
-- **Press states:** a pressed control is its own sprite drawn over the pad
-  (light fill, dark glyph); nothing is rescaled. Stick caps move in whole
-  output pixels.
-- **Size:** the pad is 294 x 222 units (the old one was 296 x 223) and the
-  GameCube pad 300 x 108 (was 301 x 105). In the compact `p1_2` HUD only,
-  the Switch pad is 269 pixels wide docked and 179 handheld, at scale 1.
-  The root-layout Switch pad keeps the regular raster.
-- **Memory:** the six atlases occupy 1,818,624 bytes of pixels in the layout
-  the game loads (the old 36 BC7 textures were 2,572,288).
+  1. Nothing is logged from this path.
+- **Which set:** `nn::oe::GetOperationMode()` is asked at boot, at each match
+  start and every 120 scene updates (`src/output.rs`); in handheld mode the
+  `…@720` variant of the skin is active. The five-to-eight-player part
+  (`p1_2`) gets the skin's `…@compact` variant. Both go through the ordinary
+  skin swap.
+- **Sticks:** a stick cap is a sprite at its v0.4.0 rest position and moves
+  in whole output pixels.
+- **Memory:** the eight atlases occupy 2,572,288 bytes of pixels in the
+  layout the game loads, the same as v0.4.0's 36 BC7 textures.
 
 ## How it renders
 

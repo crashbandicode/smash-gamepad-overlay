@@ -2,21 +2,19 @@
 
 ## Unreleased (0.5.0)
 
-- **A crisp gamepad.** The two textured skins are redrawn as the project's own vector art and each is rasterised at
-  exactly the size it is drawn, once for 1080p (docked) and once for 720p (handheld). The plugin places the pad at
-  scale 1 on the pixel grid, so every texel lands on one screen pixel. Up to v0.4.0 the pad was a 1280 x 968
-  texture drawn 4.3 times smaller (6.5 times in handheld) through a bilinear sampler, which blurred it and broke
-  up the button letters.
-- Buttons read at a glance: a released button shows its letter on the pad; a pressed one turns light with a dark
-  letter. Pressed buttons no longer grow by 5 %, and the faint overlay on released buttons is gone.
-- The skin names in `config.json` are unchanged (`switch_pro_alt_builtin`, `gamecube_tron_builtin`); the pad keeps
-  its place and size (294 x 222 pixels at 1080p, was 296 x 223). The compact five-to-eight-player HUD keeps
-  its 269-pixel-wide Switch pad, rendered separately rather than scaled down.
+- **The same gamepad, sharp.** The two textured skins look exactly as they did in v0.4.0: the same art, shapes,
+  colours, labels and sizes, the same faint released buttons and the same pressed look. Only the blur is gone.
+  Up to v0.4.0 the pad was a 1280 x 968 texture that the game drew 4.3 times smaller (6.5 times in handheld)
+  through a bilinear sampler, which smeared it and broke up the button letters (the B read as an R). Now the
+  original art is scaled once, offline, with a high-quality filter to the exact pixels it is drawn at, for
+  docked (1080p) and handheld (720p), for the normal HUD and the five-to-eight-player HUD, and the plugin draws
+  it one texel per pixel.
+- The skin names in `config.json` are unchanged (`switch_pro_alt_builtin`, `gamecube_tron_builtin`), and the pad
+  is where it was, to the pixel in Training and within a pixel and a half elsewhere.
 - An old patched `layout.arc` that is still installed keeps working: the plugin adds the new skins to it.
-- Less memory: the skins add 1.8 MB of textures to the HUD layout while it loads (was 2.6 MB), and the plugin file
-  is smaller.
-- The skins are built into every build: `tools/crisp_skin.py` makes `assets/skins/sgpo-skins.bin` from the SVGs in
-  `assets/skins/`, and `SGPO_SKIN_BLOB` is only needed to embed another blob.
+- No log line is formatted on the heap in the pad's placement path.
+- The skins are built into every build from `assets/skins/sgpo-skins.bin`; `tools/crisp_skin.py` makes it and the
+  eight draw-size atlases from the full-resolution originals, which stay out of the repository.
 
 ## v0.4.0
 

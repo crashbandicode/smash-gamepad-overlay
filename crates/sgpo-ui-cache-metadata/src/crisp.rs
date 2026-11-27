@@ -1,11 +1,11 @@
 //! Pixel-exact placement for the textured skins (pure maths, host-tested).
 //!
-//! The skins' atlases are rasterised at the size they are drawn (`tools/crisp_skin.py`): one texel per screen
+//! The skins' atlases are scaled offline to the size they are drawn (`tools/crisp_skin.py`): one texel per screen
 //! pixel, at 1080p docked and at 720p handheld. That only holds if the skin root's global scale is exactly 1 and
 //! every pane edge lands on a pixel boundary. The layout space is 1920 x 1080 with its origin at the screen
-//! centre, so a whole layout unit is a pixel boundary at 1080p and a multiple of 1.5 units is one at 720p. The
-//! skins keep every pane edge on a 3-unit grid from the root, so a root whose global position is a multiple of
-//! 3 units is pixel-exact at both heights.
+//! centre, so a whole layout unit is a pixel boundary at 1080p and a multiple of 1.5 units is one at 720p. Each
+//! set's pane edges are whole output pixels from the root (whole units docked, multiples of 1.5 handheld), so a
+//! root whose global position is a multiple of 3 units is pixel-exact at both heights.
 //!
 //! Up to v0.4.0 the skins were 1280 x 968 and 884 x 308 textures drawn at 0.231 and 0.341 of their size through a
 //! bilinear sampler with one mip level: 4.33 and 2.94 texels per pixel at 1080p. That was the blur.
