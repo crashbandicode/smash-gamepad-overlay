@@ -57,11 +57,24 @@ pub struct Frame {
     pub sy: f32,
 }
 
+/// A pane's global matrix as the SDK declares it (`nn::util::MatrixT4x3fType` is `MatrixColumnMajor4x3fType`,
+/// `f32 m[3][4]`): three rows of four, the translation in the last column.
+pub type Matrix34 = [[f32; 4]; 3];
+
+/// The same twelve floats as nnsdk-rs declares `Pane::global_matrix` (`[[f32; 3]; 4]`), in the SDK's shape.
+pub fn matrix34_from_nnsdk(m: &[[f32; 3]; 4]) -> Matrix34 {
+    let mut out = [[0.0; 4]; 3];
+    for (k, value) in m.iter().flatten().enumerate() {
+        out[k / 4][k % 4] = *value;
+    }
+    out
+}
+
 impl Frame {
-    /// From a pane's global matrix (`nn::util::MatrixT4x3fType`: three basis rows, then the translation row).
-    /// `None` for a rotated, sheared, mirrored or collapsed pane: no root transform is pixel-exact under one.
-    pub fn from_matrix(m: &[[f32; 3]; 4]) -> Option<Frame> {
-        let frame = Frame { tx: m[3][0], ty: m[3][1], sx: m[0][0], sy: m[1][1] };
+    /// From a pane's global matrix. `None` for a rotated, sheared, mirrored or collapsed pane, and for a matrix
+    /// the game has not computed yet: no root transform is pixel-exact under one.
+    pub fn from_matrix(m: &Matrix34) -> Option<Frame> {
+        let frame = Frame { tx: m[0][3], ty: m[1][3], sx: m[0][0], sy: m[1][1] };
         let finite = [frame.tx, frame.ty, frame.sx, frame.sy, m[0][1], m[1][0]].iter().all(|v| v.is_finite());
         let axis_aligned = m[0][1].abs() <= 1e-4 && m[1][0].abs() <= 1e-4;
         (finite && axis_aligned && frame.sx >= 0.05 && frame.sy >= 0.05).then_some(frame)
@@ -165,22 +178,37 @@ mod tests {
 
     #[test]
     fn a_rotated_or_degenerate_parent_has_no_frame() {
-        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-825.0, -420.0, 0.0]];
-        assert_eq!(Frame::from_matrix(&identity), Some(Frame { tx: -825.0, ty: -420.0, sx: 1.0, sy: 1.0 }));
-        let mut rotated = identity;
+        let moved = [[1.0, 0.0, 0.0, -825.0], [0.0, 1.0, 0.0, -420.0], [0.0, 0.0, 1.0, 0.0]];
+        assert_eq!(Frame::from_matrix(&moved), Some(Frame { tx: -825.0, ty: -420.0, sx: 1.0, sy: 1.0 }));
+        let scaled = [[0.8, 0.0, 0.0, 12.5], [0.0, 0.9, 0.0, -7.25], [0.0, 0.0, 1.0, 0.0]];
+        assert_eq!(Frame::from_matrix(&scaled), Some(Frame { tx: 12.5, ty: -7.25, sx: 0.8, sy: 0.9 }));
+        let mut rotated = moved;
         rotated[0][1] = 0.02;
         rotated[1][0] = -0.02;
         assert_eq!(Frame::from_matrix(&rotated), None);
-        let mut collapsed = identity;
+        let mut collapsed = moved;
         collapsed[0][0] = 0.0;
         assert_eq!(Frame::from_matrix(&collapsed), None);
-        let mut mirrored = identity;
+        let mut mirrored = moved;
         mirrored[1][1] = -1.0;
         assert_eq!(Frame::from_matrix(&mirrored), None);
-        let mut broken = identity;
-        broken[3][0] = f32::NAN;
+        let mut broken = moved;
+        broken[0][3] = f32::NAN;
         assert_eq!(Frame::from_matrix(&broken), None);
-        assert_eq!(Frame::from_matrix(&[[0.0; 3]; 4]), None, "a matrix the game has not computed yet");
+        assert_eq!(Frame::from_matrix(&[[0.0; 4]; 3]), None, "a matrix the game has not computed yet");
+    }
+
+    #[test]
+    fn the_nnsdk_field_is_regrouped_into_three_rows_of_four() {
+        // The field's twelve floats in memory order: row 0 (sx, 0, 0, tx), row 1 (0, sy, 0, ty), row 2 (0, 0, 1, 0).
+        let memory = [1.25, 0.0, 0.0, -251.5, 0.0, 1.5, 0.0, 300.0, 0.0, 0.0, 1.0, 0.0];
+        let mut field = [[0.0f32; 3]; 4];
+        for (k, value) in memory.iter().enumerate() {
+            field[k / 3][k % 3] = *value;
+        }
+        let matrix = matrix34_from_nnsdk(&field);
+        assert_eq!(matrix, [[1.25, 0.0, 0.0, -251.5], [0.0, 1.5, 0.0, 300.0], [0.0, 0.0, 1.0, 0.0]]);
+        assert_eq!(Frame::from_matrix(&matrix), Some(Frame { tx: -251.5, ty: 300.0, sx: 1.25, sy: 1.5 }));
     }
 
     #[test]

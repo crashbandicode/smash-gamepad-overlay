@@ -2,7 +2,9 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use sgpo_ui_cache_metadata::crisp::{crisp_root, snap_offset, Frame, Output, RootTransform};
+use sgpo_ui_cache_metadata::crisp::{
+    crisp_root, matrix34_from_nnsdk, snap_offset, Frame, Output, RootTransform,
+};
 use sgpo_ui_cache_metadata::placement::Placement;
 use skyline::nn::ui2d::{Pane, PaneFlag};
 
@@ -55,7 +57,7 @@ pub(crate) unsafe fn update_visual_skin_root_with_config(
         let frame = if parent.is_null() {
             None
         } else {
-            Frame::from_matrix(&(*parent).global_matrix)
+            Frame::from_matrix(&matrix34_from_nnsdk(&(*parent).global_matrix))
         };
         let root = match frame {
             Some(frame) => crisp_root(frame, config.x, config.y),
