@@ -7,10 +7,12 @@ mod input;
 mod layout_merge;
 mod logger;
 mod offsets;
+mod output;
 mod pane_lifetime;
 mod pane_utils;
 mod scene;
 mod skin;
+mod skin_crisp;
 mod ui;
 #[cfg(feature = "diagnostic-pane-userdata")]
 mod userdata_probe;
@@ -37,6 +39,7 @@ pub fn main() {
     }
 
     reset_trace_file();
+    output::refresh();
     reload_active_skin_config("startup");
     let smash_display_version = display_version();
     crate::final_input::install(&smash_display_version);

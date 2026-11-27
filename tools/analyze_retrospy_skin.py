@@ -324,8 +324,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--skin-rs",
         type=Path,
-        default=Path("src/skin.rs"),
-        help="Rust source containing switch_pro_alt_builtin (default: src/skin.rs)",
+        default=Path("tools/tests/fixtures/skin_pre_0_5.rs"),
+        help="Rust source containing the RetroSpy-derived switch_pro_alt_builtin table "
+        "(default: the v0.4.0 copy in tools/tests/fixtures/skin_pre_0_5.rs)",
     )
     parser.add_argument(
         "--out",

@@ -59,6 +59,7 @@ unsafe fn update_match_hud_overlay_from_scene(_: &InlineCtx) {
     if !HUD_SCENE_UPDATE_LOGGED.swap(true, Ordering::Relaxed) {
         trace("non-draw HUD scene update hook fired");
     }
+    crate::output::tick();
     crate::layout_merge::log_new_outcome();
 
     if training_mode_overlay_disabled() {
@@ -78,6 +79,7 @@ unsafe fn update_match_hud_overlay_from_scene(_: &InlineCtx) {
 
 #[skyline::hook(offset = HUD_MATCH_START_OFFSET, inline)]
 unsafe fn reset_match_hud_capture_on_start(_: &InlineCtx) {
+    crate::output::refresh();
     reload_active_skin_config("match start");
     refresh_hide_training_gamepad_flag();
     cache::reset_runtime("match-start");

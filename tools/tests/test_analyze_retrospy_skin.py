@@ -27,7 +27,8 @@ TOOLS_DIR = HERE.parent
 REPO_ROOT = TOOLS_DIR.parent
 FIXTURE_DIR = HERE / "fixtures"
 REAL_INPUT_RS = REPO_ROOT / "src" / "input.rs"
-REAL_SKIN_RS = REPO_ROOT / "src" / "skin.rs"
+# The RetroSpy-derived tables as they were in src/skin.rs up to v0.4.0 (see the fixture's header).
+REAL_SKIN_RS = FIXTURE_DIR / "skin_pre_0_5.rs"
 REAL_SWITCH_PRO_ALT_COUNT = 21
 
 # Allow `python tools/tests/test_analyze_retrospy_skin.py` to import the parser

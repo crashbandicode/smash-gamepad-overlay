@@ -1,5 +1,7 @@
 use crate::input::{ControlId, ControllerFamily, ControllerSnapshot};
 use crate::logger::trace;
+use crate::skin_crisp::{GAMECUBE_1080, GAMECUBE_720, SWITCH_PRO_1080, SWITCH_PRO_720};
+use sgpo_ui_cache_metadata::crisp::Output;
 use std::fs;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -47,20 +49,34 @@ pub(crate) struct BuiltInSkin {
     pub expected_layout_flavor: &'static str,
     pub root_scale: f32,
     pub elements: &'static [SkinElement],
+    /// A textured skin whose atlas is rasterised at the size it is drawn: its root is placed pixel-exactly at
+    /// scale 1 (`sgpo_ui_cache_metadata::crisp`) and `root_scale` and the placement's scale are not applied.
+    pub crisp: bool,
+    /// The same skin's panes for 720p output (handheld), as an index into `BUILT_IN_SKINS`.
+    pub handheld: Option<usize>,
 }
 
-static BUILT_IN_SKINS: [BuiltInSkin; 4] = [
+/// The skins a config may name. The 720p variants after them are chosen by output height, never by name.
+const NAMED_SKINS: usize = 4;
+
+static BUILT_IN_SKINS: [BuiltInSkin; 6] = [
     DEFAULT_SIMPLE_SKIN,
     DEFAULT_SIMPLE_GAMECUBE_SKIN,
     SWITCH_PRO_ALT_BUILTIN_SKIN,
     GAMECUBE_TRON_BUILTIN_SKIN,
+    SWITCH_PRO_ALT_HANDHELD_SKIN,
+    GAMECUBE_TRON_HANDHELD_SKIN,
 ];
 
 pub(crate) fn active_skin() -> &'static BuiltInSkin {
     let index = ACTIVE_SKIN_INDEX.load(Ordering::Relaxed);
-    BUILT_IN_SKINS
+    let skin = BUILT_IN_SKINS
         .get(index)
-        .unwrap_or(&BUILT_IN_SKINS[FALLBACK_SKIN_INDEX])
+        .unwrap_or(&BUILT_IN_SKINS[FALLBACK_SKIN_INDEX]);
+    match (crate::output::current(), skin.handheld) {
+        (Output::Handheld, Some(variant)) => &BUILT_IN_SKINS[variant],
+        _ => skin,
+    }
 }
 
 pub(crate) fn select_active_skin_for_snapshot(
@@ -111,11 +127,11 @@ pub(crate) fn reload_active_skin_config(reason: &str) {
 }
 
 pub(crate) fn built_in_skin_count() -> usize {
-    BUILT_IN_SKINS.len()
+    NAMED_SKINS
 }
 
 pub(crate) fn built_in_asset_metadata_count() -> usize {
-    BUILT_IN_SKINS
+    BUILT_IN_SKINS[..NAMED_SKINS]
         .iter()
         .flat_map(|skin| skin.elements.iter())
         .filter(|element| element.has_asset_metadata)
@@ -227,7 +243,7 @@ fn built_in_skin_index(name: &str) -> Option<usize> {
         return Some(DEFAULT_SIMPLE_SKIN_INDEX);
     }
 
-    BUILT_IN_SKINS
+    BUILT_IN_SKINS[..NAMED_SKINS]
         .iter()
         .position(|skin| skin.name.eq_ignore_ascii_case(name.trim()))
 }
@@ -276,6 +292,8 @@ pub(crate) const DEFAULT_SIMPLE_SKIN: BuiltInSkin = BuiltInSkin {
         "default_simple sgpo_pro_* panes injected by tools/sgpo_installer",
     root_scale: 1.0,
     elements: &DEFAULT_SIMPLE_ELEMENTS,
+    crisp: false,
+    handheld: None,
 };
 
 pub(crate) const DEFAULT_SIMPLE_GAMECUBE_SKIN: BuiltInSkin = BuiltInSkin {
@@ -285,25 +303,59 @@ pub(crate) const DEFAULT_SIMPLE_GAMECUBE_SKIN: BuiltInSkin = BuiltInSkin {
         "default_simple_gamecube sgpo_pro_* panes injected by tools/sgpo_installer",
     root_scale: 1.0,
     elements: &DEFAULT_SIMPLE_GAMECUBE_ELEMENTS,
+    crisp: false,
+    handheld: None,
 };
 
+// The textured skins. Their tables are generated (`src/skin_crisp.rs`, `tools/crisp_skin.py`) from the project's
+// own art in `assets/skins/`, one atlas per output height, each rasterised at the size it is drawn.
 pub(crate) const SWITCH_PRO_ALT_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
     name: "switch_pro_alt_builtin",
     root_pane_name: b"sgpo_root\0",
-    expected_layout_flavor:
-        "switch_pro_alt_builtin generated asset panes from tools/sgpo_installer",
-    root_scale: SWITCH_PRO_ALT_ROOT_SCALE,
-    elements: &SWITCH_PRO_ALT_ELEMENTS,
+    expected_layout_flavor: "switch_pro_alt_builtin sgpo_p10_* panes merged at load",
+    root_scale: 1.0,
+    elements: &SWITCH_PRO_1080,
+    crisp: true,
+    handheld: Some(4),
 };
 
 pub(crate) const GAMECUBE_TRON_BUILTIN_SKIN: BuiltInSkin = BuiltInSkin {
     name: "gamecube_tron_builtin",
     root_pane_name: b"sgpo_root\0",
-    expected_layout_flavor:
-        "gamecube_tron_builtin generated asset panes from tools/sgpo_installer",
-    root_scale: GAMECUBE_TRON_ROOT_SCALE,
-    elements: &GAMECUBE_TRON_ELEMENTS,
+    expected_layout_flavor: "gamecube_tron_builtin sgpo_g10_* panes merged at load",
+    root_scale: 1.0,
+    elements: &GAMECUBE_1080,
+    crisp: true,
+    handheld: Some(5),
 };
+
+pub(crate) const SWITCH_PRO_ALT_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
+    name: "switch_pro_alt_builtin@720",
+    root_pane_name: b"sgpo_root\0",
+    expected_layout_flavor: "switch_pro_alt_builtin sgpo_p72_* panes merged at load",
+    root_scale: 1.0,
+    elements: &SWITCH_PRO_720,
+    crisp: true,
+    handheld: None,
+};
+
+pub(crate) const GAMECUBE_TRON_HANDHELD_SKIN: BuiltInSkin = BuiltInSkin {
+    name: "gamecube_tron_builtin@720",
+    root_pane_name: b"sgpo_root\0",
+    expected_layout_flavor: "gamecube_tron_builtin sgpo_g72_* panes merged at load",
+    root_scale: 1.0,
+    elements: &GAMECUBE_720,
+    crisp: true,
+    handheld: None,
+};
+
+// The 720p variants sit after the named skins, at the indices the docked skins point to.
+const _: () = assert!(
+    matches!(SWITCH_PRO_ALT_BUILTIN_SKIN.handheld, Some(4))
+        && matches!(GAMECUBE_TRON_BUILTIN_SKIN.handheld, Some(5))
+        && SWITCH_PRO_1080.len() == SWITCH_PRO_720.len()
+        && GAMECUBE_1080.len() == GAMECUBE_720.len()
+);
 
 const DEFAULT_SIMPLE_ELEMENTS: [SkinElement; 24] = [
     minimal_button(ControlId::ZL, b"sgpo_pro_lt\0", -145.0, 122.0, 54.0, 20.0),
@@ -526,340 +578,6 @@ const DEFAULT_SIMPLE_GAMECUBE_ELEMENTS: [SkinElement; 16] = [
     ),
 ];
 
-const SWITCH_PRO_ALT_ROOT_SCALE: f32 = 0.42;
-const GAMECUBE_TRON_ROOT_SCALE: f32 = 0.62;
-
-// Coordinates mirror RetroSpy's switch-pro-alt skin.xml against its 1280x965
-// background. Runtime root_scale brings that source-space skin down to a
-// practical in-game size while keeping the original coordinates readable.
-const SWITCH_PRO_ALT_ELEMENTS: [SkinElement; 21] = [
-    image_static(
-        ControlId::SkinBackground,
-        b"sgpo_alt_background\0",
-        "background.png",
-        0.0,
-        0.0,
-        1280.0,
-        965.0,
-    ),
-    image_button(
-        ControlId::B,
-        b"sgpo_alt_face_b\0",
-        "face_B.png",
-        333.0,
-        52.0,
-        100.0,
-        99.0,
-    ),
-    image_button(
-        ControlId::A,
-        b"sgpo_alt_face_a\0",
-        "face_A.png",
-        431.5,
-        137.5,
-        99.0,
-        100.0,
-    ),
-    image_button(
-        ControlId::X,
-        b"sgpo_alt_face_x\0",
-        "face_X.png",
-        332.5,
-        222.5,
-        99.0,
-        100.0,
-    ),
-    image_button(
-        ControlId::Y,
-        b"sgpo_alt_face_y\0",
-        "face_Y.png",
-        235.0,
-        137.5,
-        100.0,
-        100.0,
-    ),
-    image_button(
-        ControlId::Plus,
-        b"sgpo_alt_plus\0",
-        "center_Plus.png",
-        155.5,
-        232.5,
-        61.0,
-        62.0,
-    ),
-    image_button(
-        ControlId::Minus,
-        b"sgpo_alt_minus\0",
-        "center_Minus.png",
-        -155.5,
-        232.5,
-        61.0,
-        62.0,
-    ),
-    image_button(
-        ControlId::ZL,
-        b"sgpo_alt_zl\0",
-        "trigger_ZL.png",
-        -364.5,
-        408.0,
-        227.0,
-        133.0,
-    ),
-    image_button(
-        ControlId::ZR,
-        b"sgpo_alt_zr\0",
-        "trigger_ZR.png",
-        364.5,
-        408.0,
-        227.0,
-        133.0,
-    ),
-    image_button(
-        ControlId::L,
-        b"sgpo_alt_l\0",
-        "trigger_L.png",
-        -334.5,
-        347.0,
-        327.0,
-        113.0,
-    ),
-    image_button(
-        ControlId::R,
-        b"sgpo_alt_r\0",
-        "trigger_R.png",
-        335.5,
-        347.0,
-        327.0,
-        113.0,
-    ),
-    image_button(
-        ControlId::Home,
-        b"sgpo_alt_home\0",
-        "center_Home.png",
-        89.5,
-        137.0,
-        63.0,
-        63.0,
-    ),
-    image_button(
-        ControlId::Capture,
-        b"sgpo_alt_capture\0",
-        "center_Capture.png",
-        -89.0,
-        137.5,
-        58.0,
-        58.0,
-    ),
-    image_button(
-        ControlId::L3,
-        b"sgpo_alt_l3\0",
-        "stick_LS_Press.png",
-        -347.0,
-        137.5,
-        206.0,
-        204.0,
-    ),
-    image_button(
-        ControlId::R3,
-        b"sgpo_alt_r3\0",
-        "stick_RS_Press.png",
-        165.5,
-        -36.5,
-        205.0,
-        204.0,
-    ),
-    image_button(
-        ControlId::DpadUp,
-        b"sgpo_alt_dpad_up\0",
-        "dpad_Up.png",
-        -194.0,
-        11.0,
-        68.0,
-        97.0,
-    ),
-    image_button(
-        ControlId::DpadDown,
-        b"sgpo_alt_dpad_down\0",
-        "dpad_Down.png",
-        -194.0,
-        -83.0,
-        68.0,
-        97.0,
-    ),
-    image_button(
-        ControlId::DpadLeft,
-        b"sgpo_alt_dpad_left\0",
-        "dpad_Left.png",
-        -241.0,
-        -36.5,
-        98.0,
-        68.0,
-    ),
-    image_button(
-        ControlId::DpadRight,
-        b"sgpo_alt_dpad_right\0",
-        "dpad_Right.png",
-        -147.0,
-        -36.0,
-        98.0,
-        67.0,
-    ),
-    image_stick(
-        ControlId::LeftStickDot,
-        b"sgpo_alt_left_stick\0",
-        "stick_Left.png",
-        (-347.0, 137.5),
-        (164.0, 164.0),
-        (41.0, 41.0),
-    ),
-    image_stick(
-        ControlId::RightStickDot,
-        b"sgpo_alt_right_stick\0",
-        "stick_Right.png",
-        (165.0, -36.5),
-        (164.0, 164.0),
-        (41.0, 41.0),
-    ),
-];
-
-// Coordinates mirror RetroSpy's gamecube-tron skin.xml against its 883x307
-// background. Runtime root_scale keeps the source-space skin at match-HUD size.
-const GAMECUBE_TRON_ELEMENTS: [SkinElement; 15] = [
-    image_static(
-        ControlId::SkinBackground,
-        b"sgpo_gct_background\0",
-        "background_0.png",
-        0.0,
-        0.0,
-        883.0,
-        307.0,
-    ),
-    image_button(
-        ControlId::A,
-        b"sgpo_gct_a\0",
-        "a.png",
-        286.0,
-        -38.0,
-        117.0,
-        117.0,
-    ),
-    image_button(
-        ControlId::B,
-        b"sgpo_gct_b\0",
-        "b.png",
-        176.5,
-        -75.5,
-        74.0,
-        74.0,
-    ),
-    image_button(
-        ControlId::X,
-        b"sgpo_gct_x\0",
-        "x.png",
-        393.5,
-        -26.0,
-        70.0,
-        125.0,
-    ),
-    image_button(
-        ControlId::Y,
-        b"sgpo_gct_y\0",
-        "y.png",
-        266.5,
-        63.0,
-        124.0,
-        73.0,
-    ),
-    image_button(
-        ControlId::ZR,
-        b"sgpo_gct_zr\0",
-        "z.png",
-        378.0,
-        91.5,
-        87.0,
-        72.0,
-    ),
-    image_button(
-        ControlId::Plus,
-        b"sgpo_gct_plus\0",
-        "start.png",
-        94.5,
-        85.5,
-        58.0,
-        58.0,
-    ),
-    image_button(
-        ControlId::GcRTrigger,
-        b"sgpo_gct_gc_r_trigger\0",
-        "r.png",
-        -107.0,
-        107.0,
-        207.0,
-        39.0,
-    ),
-    image_button(
-        ControlId::GcLTrigger,
-        b"sgpo_gct_gc_l_trigger\0",
-        "l.png",
-        -324.5,
-        107.0,
-        208.0,
-        39.0,
-    ),
-    image_button(
-        ControlId::DpadUp,
-        b"sgpo_gct_dpad_up\0",
-        "up.png",
-        60.5,
-        -8.0,
-        38.0,
-        51.0,
-    ),
-    image_button(
-        ControlId::DpadDown,
-        b"sgpo_gct_dpad_down\0",
-        "down.png",
-        60.5,
-        -79.0,
-        38.0,
-        51.0,
-    ),
-    image_button(
-        ControlId::DpadLeft,
-        b"sgpo_gct_dpad_left\0",
-        "left.png",
-        25.0,
-        -43.5,
-        51.0,
-        38.0,
-    ),
-    image_button(
-        ControlId::DpadRight,
-        b"sgpo_gct_dpad_right\0",
-        "right.png",
-        96.0,
-        -43.0,
-        51.0,
-        37.0,
-    ),
-    image_stick(
-        ControlId::LeftStickDot,
-        b"sgpo_gct_left_stick_dot\0",
-        "lstick_xlstick_y.png",
-        (-326.0, -23.0),
-        (113.0, 113.0),
-        (56.0, 56.0),
-    ),
-    image_stick(
-        ControlId::RightStickDot,
-        b"sgpo_gct_right_stick_dot\0",
-        "cstick_xcstick_y.png",
-        (-108.5, -24.5),
-        (80.0, 80.0),
-        (50.0, 50.0),
-    ),
-];
-
 // Defaults used by all SkinElement builders. Each builder applies struct-update
 // syntax on top of this base so only the fields that differ from a neutral,
 // fully visible, non-stick element need to be spelled out at the call site.
@@ -949,10 +667,10 @@ const fn minimal_stick_dot(
     }
 }
 
-const fn image_button(
+/// A textured skin's fixed picture (the pad itself), always shown.
+pub(crate) const fn crisp_static(
     control_id: ControlId,
     pane_name: &'static [u8],
-    image_name: &'static str,
     base_x: f32,
     base_y: f32,
     size_x: f32,
@@ -960,22 +678,44 @@ const fn image_button(
 ) -> SkinElement {
     SkinElement {
         control_id,
-        has_asset_metadata: !image_name.is_empty(),
+        has_asset_metadata: true,
         pane_name,
         base_x,
         base_y,
         size_x,
         size_y,
-        released_alpha: 70,
-        pressed_scale: 1.05,
         ..BLANK_ELEMENT
     }
 }
 
-const fn image_stick(
+/// A textured skin's control in its pressed look, drawn over the pad only while pressed. Its scale stays 1 so
+/// the texture is never resampled; an analog trigger fades in with its travel.
+pub(crate) const fn crisp_button(
     control_id: ControlId,
     pane_name: &'static [u8],
-    image_name: &'static str,
+    base_x: f32,
+    base_y: f32,
+    size_x: f32,
+    size_y: f32,
+) -> SkinElement {
+    SkinElement {
+        control_id,
+        has_asset_metadata: true,
+        pane_name,
+        base_x,
+        base_y,
+        size_x,
+        size_y,
+        released_alpha: 0,
+        released_visible: false,
+        ..BLANK_ELEMENT
+    }
+}
+
+/// A textured skin's stick cap; `movement` is its travel at full tilt, in layout units.
+pub(crate) const fn crisp_stick(
+    control_id: ControlId,
+    pane_name: &'static [u8],
     base: (f32, f32),
     size: (f32, f32),
     movement: (f32, f32),
@@ -985,7 +725,7 @@ const fn image_stick(
     let (movement_x, movement_y) = movement;
     SkinElement {
         control_id,
-        has_asset_metadata: !image_name.is_empty(),
+        has_asset_metadata: true,
         pane_name,
         base_x,
         base_y,
@@ -995,29 +735,6 @@ const fn image_stick(
             x: movement_x,
             y: movement_y,
         }),
-        ..BLANK_ELEMENT
-    }
-}
-
-const fn image_static(
-    control_id: ControlId,
-    pane_name: &'static [u8],
-    image_name: &'static str,
-    base_x: f32,
-    base_y: f32,
-    size_x: f32,
-    size_y: f32,
-) -> SkinElement {
-    SkinElement {
-        control_id,
-        has_asset_metadata: !image_name.is_empty(),
-        pane_name,
-        base_x,
-        base_y,
-        size_x,
-        size_y,
-        released_alpha: 255,
-        pressed_alpha: 255,
         ..BLANK_ELEMENT
     }
 }

@@ -1,0 +1,31 @@
+{
+  "skin": "switch_pro_alt_builtin",
+  "table": "SWITCH_PRO",
+  "svg": "switch_pro.svg",
+  "prefix": {"1080": "sgpo_p10_", "720": "sgpo_p72_"},
+  "texture": {"1080": "tex_sgpo_p10", "720": "tex_sgpo_p72"},
+  "canvas": [294, 222],
+  "controls": [
+    {"pane": "background", "control": "SkinBackground", "kind": "static", "layer": "base", "box": [0, 0, 294, 222]},
+    {"pane": "face_b", "control": "B", "kind": "button", "layer": "p-face_b", "box": [210, 90, 24, 24]},
+    {"pane": "face_a", "control": "A", "kind": "button", "layer": "p-face_a", "box": [231, 69, 24, 24]},
+    {"pane": "face_x", "control": "X", "kind": "button", "layer": "p-face_x", "box": [210, 48, 24, 24]},
+    {"pane": "face_y", "control": "Y", "kind": "button", "layer": "p-face_y", "box": [189, 69, 24, 24]},
+    {"pane": "plus", "control": "Plus", "kind": "button", "layer": "p-plus", "box": [174, 48, 18, 18]},
+    {"pane": "minus", "control": "Minus", "kind": "button", "layer": "p-minus", "box": [102, 48, 18, 18]},
+    {"pane": "zl", "control": "ZL", "kind": "button", "layer": "p-zl", "box": [36, 0, 60, 33]},
+    {"pane": "zr", "control": "ZR", "kind": "button", "layer": "p-zr", "box": [198, 0, 60, 33]},
+    {"pane": "l", "control": "L", "kind": "button", "layer": "p-l", "box": [3, 24, 111, 51]},
+    {"pane": "r", "control": "R", "kind": "button", "layer": "p-r", "box": [180, 24, 111, 51]},
+    {"pane": "home", "control": "Home", "kind": "button", "layer": "p-home", "box": [159, 69, 18, 18]},
+    {"pane": "capture", "control": "Capture", "kind": "button", "layer": "p-capture", "box": [117, 69, 18, 18]},
+    {"pane": "l3", "control": "L3", "kind": "button", "layer": "p-l3", "box": [39, 51, 54, 54]},
+    {"pane": "r3", "control": "R3", "kind": "button", "layer": "p-r3", "box": [159, 93, 54, 54]},
+    {"pane": "dpad_up", "control": "DpadUp", "kind": "button", "layer": "p-dpad_up", "box": [93, 96, 18, 24]},
+    {"pane": "dpad_down", "control": "DpadDown", "kind": "button", "layer": "p-dpad_down", "box": [93, 120, 18, 24]},
+    {"pane": "dpad_left", "control": "DpadLeft", "kind": "button", "layer": "p-dpad_left", "box": [78, 111, 24, 18]},
+    {"pane": "dpad_right", "control": "DpadRight", "kind": "button", "layer": "p-dpad_right", "box": [102, 111, 24, 18]},
+    {"pane": "left_stick", "control": "LeftStickDot", "kind": "stick", "layer": "s-left_stick", "box": [45, 57, 42, 42], "move": [9, 9]},
+    {"pane": "right_stick", "control": "RightStickDot", "kind": "stick", "layer": "s-right_stick", "box": [165, 99, 42, 42], "move": [9, 9]}
+  ]
+}

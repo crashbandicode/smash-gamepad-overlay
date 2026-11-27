@@ -9,8 +9,10 @@
 //! The callback runs inside ARCropolis's file load: it allocates nothing, takes no lock and writes no file. It
 //! publishes its outcome to atomics, and the scene update writes the log line.
 //!
-//! When the build embeds the textured RetroSpy skins (`SGPO_SKIN_BLOB`, see `build.rs`), the merge also adds their
-//! panes, materials and textures (`merge_with`), using a work space allocated once at boot.
+//! The build embeds the textured skins (`assets/skins/sgpo-skins.bin`, or the file `SGPO_SKIN_BLOB` names; see
+//! `build.rs`), and the merge also adds their panes, materials and textures (`merge_with`), using a work space
+//! allocated once at boot. A layout that already has SGPO's default panes (an older patched `layout.arc`) gets
+//! the skins too.
 
 use std::sync::atomic::{AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
@@ -69,8 +71,10 @@ pub(crate) fn install(version: &str) -> bool {
         Some(s) => {
             SCRATCH.store(Box::into_raw(Box::<Scratch>::default()), Ordering::Release);
             trace(&format!(
-                "layout merge: textured skins embedded: {} textures, {} B of pixels, blob {} B",
-                s.count,
+                "layout merge: textured skins embedded: {} panes, {} materials, {} textures, {} B of pixels, blob {} B",
+                s.pics,
+                s.mats,
+                s.textures,
                 s.data_len,
                 SKIN_BLOB.len()
             ));

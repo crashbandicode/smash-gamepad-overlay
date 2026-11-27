@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Switch-style pad for smash-gamepad-overlay. Drawn for this project (2026-11-27); MIT, see PROVENANCE.md.
+     Units are 1080p pixels. `base` is the released pad; each `p-<pane>` is one control lit, in place; each
+     `s-<pane>` is a stick cap at rest. tools/crisp_skin.py renders every id on its own. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 294 222" width="294" height="222">
+  <defs>
+    <path id="body" d="M36,34 Q147,20 258,34 C271,36 280,49 283,66 C289,104 294,150 292,190 C291,210 280,221 266,219 C252,217 245,200 237,186 C229,172 224,160 213,160 L81,160 C70,160 65,172 57,186 C49,200 42,217 28,219 C14,221 3,210 2,190 C0,150 5,104 11,66 C14,49 23,36 36,34 Z"/>
+    <clipPath id="body-clip"><use href="#body"/></clipPath>
+    <path id="zl-shape" d="M38,31 C40,20 46,7 54,4.5 C61,3 70,3.5 77,5.5 C82,8 87,13 91,18 L93,26 Q66,26.5 38,31 Z"/>
+    <path id="zr-shape" d="M256,31 C254,20 248,7 240,4.5 C233,3 224,3.5 217,5.5 C212,8 207,13 203,18 L201,26 Q228,26.5 256,31 Z"/>
+    <path id="l-shape" d="M6,74 C10,50 21,37 36,34 Q75,28 112,25 L112,34.5 Q78,37 46,42.5 C33,45.5 25,57 21,74 Z"/>
+    <path id="r-shape" d="M288,74 C284,50 273,37 258,34 Q219,28 182,25 L182,34.5 Q216,37 248,42.5 C261,45.5 269,57 273,74 Z"/>
+    <path id="dpad-cross" d="M94.5,101.5 a3,3 0 0 1 3,-3 h9 a3,3 0 0 1 3,3 v11 h11 a3,3 0 0 1 3,3 v9 a3,3 0 0 1 -3,3 h-11 v11 a3,3 0 0 1 -3,3 h-9 a3,3 0 0 1 -3,-3 v-11 h-11 a3,3 0 0 1 -3,-3 v-9 a3,3 0 0 1 3,-3 h11 Z"/>
+    <path id="glyph-a" d="M-4,5.5 L0,-5.5 L4,5.5 M-2.6,2 L2.6,2"/>
+    <path id="glyph-b" d="M-3,-5.5 V5.5 M-3,-5.5 H0.6 A2.75,2.75 0 0 1 0.6,0 H-3 M0.6,0 H1 A2.75,2.75 0 0 1 1,5.5 H-3"/>
+    <path id="glyph-x" d="M-4,-5.5 L4,5.5 M4,-5.5 L-4,5.5"/>
+    <path id="glyph-y" d="M-4,-5.5 L0,0.2 L4,-5.5 M0,0.2 V5.5"/>
+    <path id="arrow-up" d="M102,102.5 L105.5,107.5 H98.5 Z"/>
+    <path id="arrow-down" d="M102,137.5 L105.5,132.5 H98.5 Z"/>
+    <path id="arrow-left" d="M84.5,120 L89.5,116.5 V123.5 Z"/>
+    <path id="arrow-right" d="M119.5,120 L114.5,116.5 V123.5 Z"/>
+    <path id="house" d="M168,73.2 L172.8,78 H171.2 V82.2 H164.8 V78 H163.2 Z"/>
+    <path id="minus-glyph" d="M107.5,57 H114.5"/>
+    <path id="plus-glyph" d="M179.5,57 H186.5 M183,53.5 V60.5"/>
+  </defs>
+
+  <g id="base">
+    <g fill="#2b2b2b" stroke="#111111" stroke-width="1.5" stroke-linejoin="round">
+      <use href="#zl-shape"/>
+      <use href="#zr-shape"/>
+    </g>
+    <use href="#body" fill="#3a3a3a"/>
+    <g clip-path="url(#body-clip)">
+      <path d="M0,84 L18,84 L80,161 L80,222 L0,222 Z" fill="#454545"/>
+      <path d="M294,84 L276,84 L214,161 L214,222 L294,222 Z" fill="#454545"/>
+      <g fill="#434343" stroke="#111111" stroke-width="1">
+        <use href="#l-shape"/>
+        <use href="#r-shape"/>
+      </g>
+    </g>
+    <use href="#body" fill="none" stroke="#111111" stroke-width="1.5" stroke-linejoin="round"/>
+
+    <g stroke="#151515" stroke-width="1.5" fill="#2e2e2e">
+      <circle cx="66" cy="78" r="23"/>
+      <circle cx="186" cy="120" r="23"/>
+    </g>
+    <circle cx="66" cy="78" r="18.5" fill="#161616"/>
+    <circle cx="186" cy="120" r="18.5" fill="#161616"/>
+
+    <use href="#dpad-cross" fill="#262626" stroke="#151515" stroke-width="1.5" stroke-linejoin="round"/>
+    <g fill="#e8e8e8">
+      <use href="#arrow-up"/>
+      <use href="#arrow-down"/>
+      <use href="#arrow-left"/>
+      <use href="#arrow-right"/>
+    </g>
+
+    <g fill="#262626" stroke="#151515" stroke-width="1.5">
+      <circle cx="222" cy="60" r="11"/>
+      <circle cx="222" cy="102" r="11"/>
+      <circle cx="201" cy="81" r="11"/>
+      <circle cx="243" cy="81" r="11"/>
+    </g>
+    <g fill="none" stroke="#e8e8e8" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#glyph-x" x="222" y="60"/>
+      <use href="#glyph-b" x="222" y="102"/>
+      <use href="#glyph-y" x="201" y="81"/>
+      <use href="#glyph-a" x="243" y="81"/>
+    </g>
+
+    <g fill="#262626" stroke="#151515" stroke-width="1.2">
+      <circle cx="111" cy="57" r="6.5"/>
+      <circle cx="183" cy="57" r="6.5"/>
+      <rect x="120" y="72" width="12" height="12" rx="2.5"/>
+      <circle cx="168" cy="78" r="7.5"/>
+    </g>
+    <g fill="none" stroke="#e8e8e8" stroke-width="1.8" stroke-linecap="round">
+      <use href="#minus-glyph"/>
+      <use href="#plus-glyph"/>
+    </g>
+    <circle cx="126" cy="78" r="3" fill="none" stroke="#e8e8e8" stroke-width="1.5"/>
+    <use href="#house" fill="#e8e8e8"/>
+  </g>
+
+  <g id="pressed">
+    <use id="p-zl" href="#zl-shape" fill="#f2f2f2" stroke="#111111" stroke-width="1.5" stroke-linejoin="round"/>
+    <use id="p-zr" href="#zr-shape" fill="#f2f2f2" stroke="#111111" stroke-width="1.5" stroke-linejoin="round"/>
+    <g id="p-l" clip-path="url(#body-clip)"><use href="#l-shape" fill="#f2f2f2" stroke="#111111" stroke-width="1"/></g>
+    <g id="p-r" clip-path="url(#body-clip)"><use href="#r-shape" fill="#f2f2f2" stroke="#111111" stroke-width="1"/></g>
+
+    <circle id="p-l3" cx="66" cy="78" r="24.5" fill="none" stroke="#f2f2f2" stroke-width="3"/>
+    <circle id="p-r3" cx="186" cy="120" r="24.5" fill="none" stroke="#f2f2f2" stroke-width="3"/>
+
+    <g id="p-dpad_up">
+      <path d="M94.5,101.5 a3,3 0 0 1 3,-3 h9 a3,3 0 0 1 3,3 v11 l-7.5,7.5 l-7.5,-7.5 Z" fill="#f2f2f2" stroke="#151515" stroke-width="1.5" stroke-linejoin="round"/>
+      <use href="#arrow-up" fill="#1a1a1a"/>
+    </g>
+    <g id="p-dpad_down">
+      <path d="M94.5,138.5 a3,3 0 0 0 3,3 h9 a3,3 0 0 0 3,-3 v-11 l-7.5,-7.5 l-7.5,7.5 Z" fill="#f2f2f2" stroke="#151515" stroke-width="1.5" stroke-linejoin="round"/>
+      <use href="#arrow-down" fill="#1a1a1a"/>
+    </g>
+    <g id="p-dpad_left">
+      <path d="M83.5,112.5 a3,3 0 0 0 -3,3 v9 a3,3 0 0 0 3,3 h11 l7.5,-7.5 l-7.5,-7.5 Z" fill="#f2f2f2" stroke="#151515" stroke-width="1.5" stroke-linejoin="round"/>
+      <use href="#arrow-left" fill="#1a1a1a"/>
+    </g>
+    <g id="p-dpad_right">
+      <path d="M120.5,112.5 a3,3 0 0 1 3,3 v9 a3,3 0 0 1 -3,3 h-11 l-7.5,-7.5 l7.5,-7.5 Z" fill="#f2f2f2" stroke="#151515" stroke-width="1.5" stroke-linejoin="round"/>
+      <use href="#arrow-right" fill="#1a1a1a"/>
+    </g>
+
+    <g id="p-face_x">
+      <circle cx="222" cy="60" r="11" fill="#f2f2f2" stroke="#151515" stroke-width="1.5"/>
+      <use href="#glyph-x" x="222" y="60" fill="none" stroke="#1a1a1a" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="p-face_b">
+      <circle cx="222" cy="102" r="11" fill="#f2f2f2" stroke="#151515" stroke-width="1.5"/>
+      <use href="#glyph-b" x="222" y="102" fill="none" stroke="#1a1a1a" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="p-face_y">
+      <circle cx="201" cy="81" r="11" fill="#f2f2f2" stroke="#151515" stroke-width="1.5"/>
+      <use href="#glyph-y" x="201" y="81" fill="none" stroke="#1a1a1a" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="p-face_a">
+      <circle cx="243" cy="81" r="11" fill="#f2f2f2" stroke="#151515" stroke-width="1.5"/>
+      <use href="#glyph-a" x="243" y="81" fill="none" stroke="#1a1a1a" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g id="p-minus">
+      <circle cx="111" cy="57" r="6.5" fill="#f2f2f2" stroke="#151515" stroke-width="1.2"/>
+      <use href="#minus-glyph" fill="none" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+    <g id="p-plus">
+      <circle cx="183" cy="57" r="6.5" fill="#f2f2f2" stroke="#151515" stroke-width="1.2"/>
+      <use href="#plus-glyph" fill="none" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+    <g id="p-capture">
+      <rect x="120" y="72" width="12" height="12" rx="2.5" fill="#f2f2f2" stroke="#151515" stroke-width="1.2"/>
+      <circle cx="126" cy="78" r="3" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+    </g>
+    <g id="p-home">
+      <circle cx="168" cy="78" r="7.5" fill="#f2f2f2" stroke="#151515" stroke-width="1.2"/>
+      <use href="#house" fill="#1a1a1a"/>
+    </g>
+  </g>
+
+  <g id="sticks">
+    <g id="s-left_stick">
+      <circle cx="66" cy="78" r="17" fill="#474747" stroke="#a4a4a4" stroke-width="1.5"/>
+      <circle cx="66" cy="78" r="10.5" fill="none" stroke="#6e6e6e" stroke-width="1.5"/>
+    </g>
+    <g id="s-right_stick">
+      <circle cx="186" cy="120" r="17" fill="#474747" stroke="#a4a4a4" stroke-width="1.5"/>
+      <circle cx="186" cy="120" r="10.5" fill="none" stroke="#6e6e6e" stroke-width="1.5"/>
+    </g>
+  </g>
+</svg>

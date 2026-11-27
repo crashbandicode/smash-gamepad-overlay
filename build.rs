@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 
 const FINGERPRINT_INPUTS: &[&str] = &[
     "src",
+    "assets",
     "tools",
     "docs",
     "README.md",
@@ -40,16 +41,16 @@ fn main() {
     .expect("failed to write generated build info");
 }
 
-/// The textured RetroSpy skins (`tools/skin_blob.py`'s output, kept out of the repository) go into the plugin when
-/// `SGPO_SKIN_BLOB` names the file; without it the plugin carries the default skins only.
+/// The textured skins go into the plugin: the project's own (`assets/skins/sgpo-skins.bin`, built by
+/// `tools/crisp_skin.py`), or the blob `SGPO_SKIN_BLOB` names instead.
 fn embed_skin_blob(out_dir: &Path) {
-    let bytes = match env::var("SGPO_SKIN_BLOB") {
-        Ok(path) if !path.trim().is_empty() => {
-            println!("cargo:rerun-if-changed={path}");
-            fs::read(&path).unwrap_or_else(|error| panic!("SGPO_SKIN_BLOB {path}: {error}"))
-        }
-        _ => Vec::new(),
+    let path = match env::var("SGPO_SKIN_BLOB") {
+        Ok(path) if !path.trim().is_empty() => PathBuf::from(path),
+        _ => PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| String::from(".")))
+            .join("assets/skins/sgpo-skins.bin"),
     };
+    println!("cargo:rerun-if-changed={}", path.display());
+    let bytes = fs::read(&path).unwrap_or_else(|error| panic!("skin blob {}: {error}", path.display()));
     fs::write(out_dir.join("sgpo-skins.bin"), bytes).expect("failed to write the skin blob");
 }
 

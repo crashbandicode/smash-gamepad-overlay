@@ -15,7 +15,7 @@ use crate::skin::{active_skin, BuiltInSkin};
 use crate::ui::find_pane_by_name;
 use crate::visual::{
     hide_visual_skin_pane, hide_visual_skin_root, update_visual_skin_pane,
-    update_visual_skin_root_with_config, validate_skin_size, VisualRenderError,
+    update_visual_skin_root_with_config, validate_skin_size, CrispRootNote, VisualRenderError,
     MAX_RESOLVED_SKIN_ELEMENTS,
 };
 
@@ -201,16 +201,19 @@ impl HudVisualRuntime {
                 continue;
             }
 
-            update_visual_skin_root_with_config(
+            if let Some(note) = update_visual_skin_root_with_config(
                 resolved.skin_root,
                 &resolved.layout_kind.overlay_config(training_mode),
                 skin,
-            );
+            ) {
+                notes.push(HudNote::CrispRoot(note));
+            }
+            let snap = skin.crisp.then(crate::output::current);
             for (pane, element) in resolved.panes[..resolved.pane_count]
                 .iter()
                 .zip(skin.elements.iter())
             {
-                update_visual_skin_pane(*pane, element, state);
+                update_visual_skin_pane(*pane, element, state, snap);
             }
 
             *cache = HudCache::Resolved(resolved);
@@ -408,6 +411,7 @@ enum HudNote {
         layout_data: u64,
     },
     CaptureMiss(VisualRenderError),
+    CrispRoot(CrispRootNote),
 }
 
 struct HudNotes {
@@ -495,6 +499,7 @@ impl HudNotes {
                     }
                 }
                 HudNote::CaptureMiss(error) => log_capture_miss(error),
+                HudNote::CrispRoot(note) => note.log(),
             }
         }
     }
@@ -739,9 +744,7 @@ fn log_capture_miss(error: VisualRenderError) {
                 "skin/layout mismatch: active skin '{}' missing first pane '{pane}'; expected layout flavor: {}",
                 active_skin().name, active_skin().expected_layout_flavor
             ));
-            trace(
-                "regenerate and reinstall the layout with tools/sgpo_installer (README, Install)",
-            );
+            trace("see the 'layout merge' line: the skin's panes were not added at load");
         }
         VisualRenderError::UserAllocatedPane {
             skin_name,
@@ -817,7 +820,7 @@ fn log_layout_patch_probe(layout_data: u64, layout_name: &str, skin: &BuiltInSki
 
     if has_original_marker && !has_skin_root {
         trace(
-            "loaded P1 HUD parts layout has no SGPO panes; see the 'layout merge' line (ARCropolis is required), or install the installer's layout.arc for the RetroSpy skins",
+            "loaded P1 HUD parts layout has no SGPO panes; see the 'layout merge' line (ARCropolis is required)",
         );
     }
 }
