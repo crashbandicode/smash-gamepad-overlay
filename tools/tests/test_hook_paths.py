@@ -50,6 +50,12 @@ def findings(words):
 
 
 class HookPaths(unittest.TestCase):
+    def test_capture_does_not_request_game_allocated_pane_handles(self):
+        self.assertEqual(findings(('LAYOUT_GET_PANE_BY_NAME_OFFSET', '0x3776910')), [])
+
+    def test_hook_log_does_not_enqueue_a_skyline_heap_copy(self):
+        self.assertEqual(findings(('skyline::logging::log(', 'skyline_tcp_send_raw(')), [])
+
     def test_no_hook_allocates_or_opens_a_file_through_std(self):
         found = findings(ALLOCATES)
         self.assertEqual(found, [], f'{len(found)} allocating construct(s)')
