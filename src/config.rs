@@ -69,7 +69,6 @@ pub(crate) static LAYOUT_FINALIZE_PROLOGUE: [u8; 64] = [
 pub(crate) const SCENE_UPDATE_OFFSET: usize = 0x374812c;
 pub(crate) const HUD_MATCH_START_OFFSET: usize = 0x1345558;
 pub(crate) const HUD_MATCH_END_OFFSET: usize = 0x1d68b94;
-pub(crate) const LAYOUT_GET_PANE_BY_NAME_OFFSET: usize = 0x3776910;
 
 pub(crate) const STICK_AXIS_MAX: f32 = 32767.0;
 pub(crate) const GC_TRIGGER_AXIS_MAX: f32 = STICK_AXIS_MAX;

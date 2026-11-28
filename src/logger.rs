@@ -1,4 +1,4 @@
-//! The plugin's log: the Skyline logger and a file on the SD card.
+//! The plugin's log: the kernel debug stream and a file on the SD card.
 //!
 //! Every line is written from a game hook or from `main`, so nothing here uses the heap: a line is formatted
 //! into a buffer on the stack (longer text is cut) and appended through `nn::fs`.
@@ -47,11 +47,18 @@ pub(crate) fn reset_trace_file() {
 /// One log line from format arguments. Use the `trace!` macro.
 pub(crate) fn trace_args(args: fmt::Arguments<'_>) {
     let mut line = line(args);
-    // SAFETY: `write_str` copies whole UTF-8 characters only.
-    let text = unsafe { core::str::from_utf8_unchecked(&line.bytes[..line.len]) };
-    skyline::logging::log(text);
     line.bytes[line.len] = b'\n';
-    sdfile::append(LOG_PATH_C, &line.bytes[..line.len + 1]);
+    let bytes = &line.bytes[..line.len + 1];
+    // Horizon OutputDebugString consumes this buffer synchronously. Skyline's
+    // TCP logger would allocate a queued copy here on the hook thread.
+    unsafe {
+        core::arch::asm!(
+            "svc 0x27",
+            inlateout("x0") bytes.as_ptr() => _, in("x1") bytes.len(),
+            clobber_abi("C"), options(nostack),
+        );
+    }
+    sdfile::append(LOG_PATH_C, bytes);
 }
 
 pub(crate) fn trace(message: &str) {

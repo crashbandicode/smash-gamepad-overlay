@@ -67,15 +67,20 @@ The plugin starts no thread: after boot, all of it runs inside game hooks, on
 whichever game thread calls them. None of it uses the heap or std's file
 calls (which build a C string on the heap for every path):
 
-- A log line is formatted into a buffer on the stack (cut at 640 bytes) and
-  appended through `nn::fs` (`src/logger.rs`, `src/sdfile.rs`).
+- A log line is formatted into a buffer on the stack (cut at 640 bytes),
+  sent directly to the kernel debug stream and appended through `nn::fs`.
+  It does not go through Skyline's TCP queue, which would allocate a copy
+  in native code on the hook thread.
+- HUD capture borrows a pane from the current layout's existing UI tree.
+  It does not request an allocated pane handle from the game.
 - The skin config is read into a 4,096-byte stack buffer and parsed in place
   at match start; the hide flag is checked through `nn::fs`.
 - `tools/tests/test_hook_paths.py` fails on an allocating construct anywhere
   in `src/` outside its short list of boot-only lines.
-- The plugin's allocator counts allocations made by a thread while it is
-  inside a hook; every `ui cache` log line ends with
-  `hook_heap_allocations=`, which must stay 0.
+- `hook_heap_allocations=` on UI cache diagnostic and reset lines counts
+  allocations through the plugin's Rust allocator in the scoped HUD and
+  finalize hooks (up to eight concurrent scopes). It cannot detect native
+  allocations by the game or Skyline; the checks above cover those call sites.
 
 The pane finalizer and the routines that use cached panes still share a flag
 each side waits for (`pane_lifetime::acquire_flag`); that is unchanged here.

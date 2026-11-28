@@ -1,14 +1,14 @@
-use skyline::hooks::{getRegionAddress, InlineCtx, Region};
-use skyline::libc::c_char;
+use skyline::hooks::InlineCtx;
 use skyline::nn::ui2d::Pane;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sgpo_ui_cache_metadata::placement::{hud_placement, HudPart, Placement};
 
-use crate::config::{LAYOUT_GET_PANE_BY_NAME_OFFSET, MATCH_HUD_LAYOUT, P1_PARTS_PANE_NAME};
+use crate::config::{MATCH_HUD_LAYOUT, P1_PARTS_PANE_NAME};
 use crate::logger::trace;
 use crate::skin::active_skin;
+use crate::ui::find_pane_by_name;
 
 const HUD_LAYOUT_PROBE_LIMIT: usize = 16;
 const MIN_REASONABLE_POINTER: u64 = 0x10000;
@@ -57,14 +57,12 @@ static HUD_OTHER_LAYOUT_PROBE_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) unsafe fn captured_layout(ctx: &InlineCtx) -> Option<CapturedHudLayout> {
     let layout_data = ctx.registers[0].x();
-    if !is_plausible_pointer(layout_data) || !layout_data_has_relevant_panes(layout_data) {
+    let root = layout_root(layout_data)?;
+    if !layout_data_has_relevant_panes(root) {
         return None;
     }
 
-    let layout_view = read_pointer_field(layout_data, 1)?;
-    let layout_pane = read_pointer_field(layout_view, 3)?;
-    let ui2d_pane = read_pointer_field(layout_pane, 0)?;
-    let name_buffer = read_pane_name(ui2d_pane)?;
+    let name_buffer = read_pane_name(root as u64)?;
     let name = pane_name_bytes(&name_buffer);
     log_captured_layout_probe(layout_data, name);
 
@@ -81,7 +79,7 @@ pub(super) unsafe fn captured_layout(ctx: &InlineCtx) -> Option<CapturedHudLayou
             layout_data,
             kind: HudLayoutKind::MatchRoot,
         }),
-        b"RootPane" if layout_data_looks_like_match_root(layout_data) => Some(CapturedHudLayout {
+        b"RootPane" if layout_data_looks_like_match_root(root) => Some(CapturedHudLayout {
             layout_data,
             kind: HudLayoutKind::MatchRoot,
         }),
@@ -89,53 +87,34 @@ pub(super) unsafe fn captured_layout(ctx: &InlineCtx) -> Option<CapturedHudLayou
     }
 }
 
-// `Layout::GetPaneByName` (main+0x3776910) calls the game allocator. This helper
-// does not release that handle. The deallocator is a follow-up, not part of
-// this lifetime revision.
+// Borrow the pane from this layout's live tree. Layout::GetPaneByName would
+// construct an owning game-heap wrapper that Rust's heap counter cannot see.
 pub(super) unsafe fn find_pane_in_layout_data(
     layout_data: u64,
     pane_name: &'static [u8],
 ) -> Option<*mut Pane> {
-    let pane_handle = find_pane_handle_in_layout_data(layout_data, pane_name);
-    let pane = pane_from_layout_handle(pane_handle);
-    (!pane.is_null()).then_some(pane)
+    let pane = find_pane_by_name(layout_root(layout_data)?, pane_name);
+    is_plausible_pointer(pane as u64).then_some(pane)
 }
 
-unsafe fn find_pane_handle_in_layout_data(layout_data: u64, pane_name: &'static [u8]) -> u64 {
-    if !is_plausible_pointer(layout_data) {
-        return 0;
-    }
-
-    type GetPaneByName = unsafe extern "C" fn(u64, *const c_char, ...) -> [u64; 4];
-    let func_addr =
-        (getRegionAddress(Region::Text) as *const u8).add(LAYOUT_GET_PANE_BY_NAME_OFFSET);
-    let get_pane_by_name: GetPaneByName = std::mem::transmute(func_addr);
-    let pane_udata = get_pane_by_name(layout_data, pane_name.as_ptr() as *const c_char);
-    pane_udata[1]
+unsafe fn layout_root(layout_data: u64) -> Option<*mut Pane> {
+    let layout_view = read_pointer_field(layout_data, 1)?;
+    let layout_pane = read_pointer_field(layout_view, 3)?;
+    Some(read_pointer_field(layout_pane, 0)? as *mut Pane)
 }
 
-unsafe fn pane_from_layout_handle(pane_handle: u64) -> *mut Pane {
-    if !is_plausible_pointer(pane_handle) {
-        return ptr::null_mut();
-    }
-
-    let pane = *(pane_handle as *const u64) as *mut Pane;
-    if pane.is_null() {
-        ptr::null_mut()
-    } else {
-        pane
-    }
+unsafe fn contains(root: *mut Pane, name: &'static [u8]) -> bool {
+    is_plausible_pointer(find_pane_by_name(root, name) as u64)
 }
 
-unsafe fn layout_data_looks_like_match_root(layout_data: u64) -> bool {
-    find_pane_in_layout_data(layout_data, P1_PARTS_PANE_NAME).is_some()
-        && find_pane_in_layout_data(layout_data, active_skin().root_pane_name).is_some()
+unsafe fn layout_data_looks_like_match_root(root: *mut Pane) -> bool {
+    contains(root, P1_PARTS_PANE_NAME) && contains(root, active_skin().root_pane_name)
 }
 
-unsafe fn layout_data_has_relevant_panes(layout_data: u64) -> bool {
-    find_pane_in_layout_data(layout_data, active_skin().root_pane_name).is_some()
-        || find_pane_in_layout_data(layout_data, P1_PARTS_PANE_NAME).is_some()
-        || find_pane_in_layout_data(layout_data, ORIGINAL_PLAYER_MARKER_PANE_NAME).is_some()
+unsafe fn layout_data_has_relevant_panes(root: *mut Pane) -> bool {
+    contains(root, active_skin().root_pane_name)
+        || contains(root, P1_PARTS_PANE_NAME)
+        || contains(root, ORIGINAL_PLAYER_MARKER_PANE_NAME)
 }
 
 unsafe fn read_pointer_field(base: u64, index: usize) -> Option<u64> {

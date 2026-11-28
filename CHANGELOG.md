@@ -3,7 +3,9 @@
 ## Unreleased
 
 - **No heap use inside hooks.** The log, the skin config read at match start and the hide-flag check no longer
-  allocate or go through std's file calls. The log reports `hook_heap_allocations=`, which must stay 0.
+  allocate or go through std's file calls. Capture borrows panes without allocating game handles. The SD
+  log and kernel debug output remain; lines are no longer copied to Skyline's TCP queue. The Rust
+  allocator diagnostic reports `hook_heap_allocations=`, which must stay 0.
 - Nothing changes on screen. Log lines longer than 640 bytes are cut, and only the first 4,096 bytes of
   `config.json` are read.
 
