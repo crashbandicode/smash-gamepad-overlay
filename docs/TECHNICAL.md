@@ -67,10 +67,9 @@ The plugin starts no thread: after boot, all of it runs inside game hooks, on
 whichever game thread calls them. None of it uses the heap or std's file
 calls (which build a C string on the heap for every path):
 
-- A log line is formatted into a buffer on the stack (cut at 640 bytes),
-  sent directly to the kernel debug stream and appended through `nn::fs`.
-  It does not go through Skyline's TCP queue, which would allocate a copy
-  in native code on the hook thread.
+- A log line is formatted into a 640-byte stack buffer and appended only to
+  `sd:/smash-gamepad-overlay.log` through `nn::fs`. It is not sent to the
+  kernel debug stream or Skyline's TCP queue.
 - HUD capture borrows a pane from the current layout's existing UI tree.
   It does not request an allocated pane handle from the game.
 - The skin config is read into a 4,096-byte stack buffer and parsed in place
