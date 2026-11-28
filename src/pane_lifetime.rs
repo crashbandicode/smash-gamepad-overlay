@@ -5,7 +5,7 @@
 //! Later scene-update code may still write panes that have not been
 //! finalized. Only the eviction path is free of pane reads and writes.
 //!
-//! The finalizer itself does not allocate, format text, or write the log.
+//! Nothing here uses the heap. The finalizer itself does not format text or write the log.
 //! Counters and a short ring are flushed from capture, scene update and
 //! match reset after those paths have released their cache locks.
 
@@ -19,7 +19,7 @@ use crate::config::{
     LAYOUT_FINALIZE_OFFSET, LAYOUT_FINALIZE_PROLOGUE, PANE_FINALIZE_OFFSET, PANE_FINALIZE_PROLOGUE,
 };
 use crate::hud::finalize_retired_pane as finalize_hud_pane;
-use crate::logger::{hex_bytes, trace};
+use crate::logger::{trace, HexBytes};
 
 const SUPPORTED_DISPLAY_VERSION: &str = "13.0.5";
 const PROLOGUE_LEN: usize = 64;
@@ -134,9 +134,9 @@ fn pause_for_lock_holder() {
 
 pub(crate) fn install_pane_finalize_observer(display_version: &str) -> bool {
     if display_version != SUPPORTED_DISPLAY_VERSION {
-        trace(&format!(
+        trace!(
             "pane finalize observer not installed at .text+0x{PANE_FINALIZE_OFFSET:x}: display version {display_version} is not {SUPPORTED_DISPLAY_VERSION}"
-        ));
+        );
         return false;
     }
 
@@ -155,9 +155,9 @@ pub(crate) fn install_pane_finalize_observer(display_version: &str) -> bool {
     );
     LAYOUT_GUARD_OK.store(layout_guard, Ordering::Release);
     if layout_guard {
-        trace(&format!(
+        trace!(
             "layout finalize diagnostic observer guard matched 16 instructions at .text+0x{LAYOUT_FINALIZE_OFFSET:x}; counts only, no cache invalidation"
-        ));
+        );
         skyline::install_hooks!(observe_pane_finalize, observe_layout_finalize);
     } else {
         trace(
@@ -258,15 +258,15 @@ pub(crate) fn flush_diagnostics(reset_reason: Option<&'static str>) {
         }
     };
     if let Some(reason) = reset_reason {
-        trace(&format!(
+        trace!(
             "ui cache reset reason={reason} pane_finalize_interval={pane_interval} layout_finalize_interval={layout_interval} matching_evictions_interval={eviction_interval} thread_switches_interval={switch_interval} {}",
-            snapshot_fields()
-        ));
+            Snapshot
+        );
     } else {
-        trace(&format!(
+        trace!(
             "ui cache diagnostic pane_finalize_interval={pane_interval} layout_finalize_interval={layout_interval} matching_evictions_interval={eviction_interval} thread_switches_interval={switch_interval} {}",
-            snapshot_fields()
-        ));
+            Snapshot
+        );
     }
 
     if copied.log_overflow {
@@ -275,10 +275,10 @@ pub(crate) fn flush_diagnostics(reset_reason: Option<&'static str>) {
         );
     }
     for note in copied.notes.iter().take(copied.pending) {
-        trace(&format!(
+        trace!(
             "pane finalize retired cached ui addr=0x{:x} hud_slots={} thread=0x{:x}",
             note.address, note.hud_slots, note.thread
-        ));
+        );
     }
     if force || copied.log_overflow {
         trace_watch(&copied.summary);
@@ -304,11 +304,13 @@ struct CopiedDiag {
 
 #[skyline::hook(offset = PANE_FINALIZE_OFFSET, inline)]
 unsafe fn observe_pane_finalize(ctx: &InlineCtx) {
+    let _in_hook = crate::hook_heap::enter();
     on_pane_finalizing(ctx.registers[0].x());
 }
 
 #[skyline::hook(offset = LAYOUT_FINALIZE_OFFSET, inline)]
 unsafe fn observe_layout_finalize(ctx: &InlineCtx) {
+    let _in_hook = crate::hook_heap::enter();
     LAYOUT_FINALIZE_ENTRIES.fetch_add(1, Ordering::Relaxed);
     LAYOUT_FINALIZE_INTERVAL.fetch_add(1, Ordering::Relaxed);
     LAST_LAYOUT_ADDRESS.store(ctx.registers[0].x(), Ordering::Relaxed);
@@ -334,26 +336,44 @@ fn note_after_caches(retiring: u64, hud_slots: usize, thread: u64) {
     }
 }
 
-fn snapshot_fields() -> String {
-    format!(
-        "pane_finalize_total={} layout_finalize_total={} matching_evictions_total={} thread_switches={} capture_thread=0x{:x} update_thread=0x{:x} last_finalizer=0x{:x} last_layout=0x{:x} pane_guard={} layout_guard={} retire_epoch={}",
-        PANE_FINALIZE_ENTRIES.load(Ordering::Relaxed),
-        LAYOUT_FINALIZE_ENTRIES.load(Ordering::Relaxed),
-        MATCHING_EVICTIONS.load(Ordering::Relaxed),
-        THREAD_SWITCHES.load(Ordering::Relaxed),
-        CAPTURE_THREAD.load(Ordering::Relaxed),
-        UPDATE_THREAD.load(Ordering::Relaxed),
-        LAST_FINALIZER_THREAD.load(Ordering::Relaxed),
-        LAST_LAYOUT_ADDRESS.load(Ordering::Relaxed),
-        PANE_GUARD_OK.load(Ordering::Relaxed),
-        LAYOUT_GUARD_OK.load(Ordering::Relaxed),
-        RETIRE_EPOCH.load(Ordering::Relaxed)
-    )
+/// The totals every diagnostic line ends with.
+struct Snapshot;
+
+impl core::fmt::Display for Snapshot {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_fmt(format_args!(
+            "pane_finalize_total={} layout_finalize_total={} matching_evictions_total={} thread_switches={} capture_thread=0x{:x} update_thread=0x{:x} last_finalizer=0x{:x} last_layout=0x{:x} pane_guard={} layout_guard={} retire_epoch={} hook_heap_allocations={}",
+            PANE_FINALIZE_ENTRIES.load(Ordering::Relaxed),
+            LAYOUT_FINALIZE_ENTRIES.load(Ordering::Relaxed),
+            MATCHING_EVICTIONS.load(Ordering::Relaxed),
+            THREAD_SWITCHES.load(Ordering::Relaxed),
+            CAPTURE_THREAD.load(Ordering::Relaxed),
+            UPDATE_THREAD.load(Ordering::Relaxed),
+            LAST_FINALIZER_THREAD.load(Ordering::Relaxed),
+            LAST_LAYOUT_ADDRESS.load(Ordering::Relaxed),
+            PANE_GUARD_OK.load(Ordering::Relaxed),
+            LAYOUT_GUARD_OK.load(Ordering::Relaxed),
+            RETIRE_EPOCH.load(Ordering::Relaxed),
+            crate::hook_heap::allocations()
+        ))
+    }
+}
+
+/// The captured addresses that were not finalized yet.
+struct LiveSample<'a>(&'a sgpo_ui_cache_metadata::WatchSummary);
+
+impl core::fmt::Display for LiveSample<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for address in self.0.live_sample.iter().take(self.0.live_sample_len) {
+            f.write_fmt(format_args!("0x{address:x} "))?;
+        }
+        Ok(())
+    }
 }
 
 fn trace_watch(summary: &sgpo_ui_cache_metadata::WatchSummary) {
     let balanced = !summary.overflow && summary.live == 0;
-    trace(&format!(
+    trace!(
         "ui cache coverage stored={} retired={} live={} alias_observations={} overflow={} watch_balanced={}",
         summary.stored,
         summary.retired_matches,
@@ -361,15 +381,12 @@ fn trace_watch(summary: &sgpo_ui_cache_metadata::WatchSummary) {
         summary.alias_observations,
         summary.overflow,
         balanced
-    ));
+    );
     if summary.live_sample_len > 0 {
-        let mut sample = String::new();
-        for address in summary.live_sample.iter().take(summary.live_sample_len) {
-            sample.push_str(&format!("0x{address:x} "));
-        }
-        trace(&format!(
-            "ui cache coverage live addresses not yet finalized: {sample}"
-        ));
+        trace!(
+            "ui cache coverage live addresses not yet finalized: {}",
+            LiveSample(summary)
+        );
     }
 }
 
@@ -385,17 +402,17 @@ fn note_routine_thread(kind: RoutineKind) {
     let previous = slot.swap(thread, Ordering::Relaxed);
     if previous == 0 {
         if !first_logged.swap(true, Ordering::Relaxed) {
-            trace(&format!("ui cache {} thread=0x{thread:x}", kind_name(kind)));
+            trace!("ui cache {} thread=0x{thread:x}", kind_name(kind));
         }
         return;
     }
     if previous != thread {
         note_switch_count();
         if !switch_logged.swap(true, Ordering::Relaxed) {
-            trace(&format!(
+            trace!(
                 "ui cache {} thread changed 0x{previous:x} -> 0x{thread:x}; cache access continues",
                 kind_name(kind)
-            ));
+            );
         }
     }
 }
@@ -432,26 +449,26 @@ fn current_thread_token() -> u64 {
 fn guard_prologue(offset: usize, expected: &[u8; PROLOGUE_LEN], label: &str) -> bool {
     match read_installed_prologue(offset) {
         Ok(actual) if actual == *expected => {
-            trace(&format!(
+            trace!(
                 "{label} observer guard matched 16 instructions at .text+0x{offset:x}"
-            ));
+            );
             true
         }
         Ok(actual) => {
-            trace(&format!(
+            trace!(
                 "{label} observer guard failed at .text+0x{offset:x}; expected {}",
-                hex_bytes(expected)
-            ));
-            trace(&format!(
+                HexBytes(expected)
+            );
+            trace!(
                 "{label} observer prologue actual {}",
-                hex_bytes(&actual)
-            ));
+                HexBytes(&actual)
+            );
             false
         }
         Err(reason) => {
-            trace(&format!(
+            trace!(
                 "{label} observer guard failed at .text+0x{offset:x}: {reason}"
-            ));
+            );
             false
         }
     }

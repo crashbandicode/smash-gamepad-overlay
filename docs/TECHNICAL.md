@@ -143,6 +143,29 @@ Modpack's NRO by file name; otherwise it hooked `Layout::Draw` and drew into
 the root `info_melee` layout (bottom right, full size). The path choice was
 removed on 2026-11-05 ([STATUS](STATUS.md)).
 
+## Hooks use no heap
+
+The plugin starts no thread: after boot, all of it runs inside game hooks, on
+whichever game thread calls them. None of it uses the heap or std's file
+calls (which build a C string on the heap for every path):
+
+- A log line is formatted into a 640-byte stack buffer and appended only to
+  `sd:/smash-gamepad-overlay.log` through `nn::fs`. It is not sent to the
+  kernel debug stream or Skyline's TCP queue.
+- HUD capture borrows a pane from the current layout's existing UI tree.
+  It does not request an allocated pane handle from the game.
+- The skin config is read into a 4,096-byte stack buffer and parsed in place
+  at match start; the hide flag is checked through `nn::fs`.
+- `tools/tests/test_hook_paths.py` fails on an allocating construct anywhere
+  in `src/` outside its short list of boot-only lines.
+- `hook_heap_allocations=` on UI cache diagnostic and reset lines counts
+  allocations through the plugin's Rust allocator in the scoped HUD and
+  finalize hooks (up to eight concurrent scopes). It cannot detect native
+  allocations by the game or Skyline; the checks above cover those call sites.
+
+The pane finalizer and the routines that use cached panes still share a flag
+each side waits for (`pane_lifetime::acquire_flag`); that is unchanged here.
+
 ## Runtime log
 
 `sd:/smash-gamepad-overlay.log` (in Eden, `<eden>/sdmc/smash-gamepad-overlay.log`)

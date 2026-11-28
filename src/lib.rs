@@ -1,16 +1,20 @@
 #![allow(non_snake_case)]
 
+#[macro_use]
+mod logger;
+
 mod config;
 mod final_input;
+mod hook_heap;
 mod hud;
 mod input;
 mod layout_merge;
-mod logger;
 mod offsets;
 mod output;
 mod pane_lifetime;
 mod pane_utils;
 mod scene;
+mod sdfile;
 mod skin;
 mod skin_crisp;
 mod ui;

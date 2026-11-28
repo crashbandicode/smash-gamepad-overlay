@@ -15,6 +15,12 @@
 - No log line is formatted on the heap in the pad's placement path.
 - The skins are built into every build from `assets/skins/sgpo-skins.bin`; `tools/crisp_skin.py` makes it and the
   eight draw-size atlases from the full-resolution originals, which stay out of the repository.
+- **No heap use inside hooks.** The log, the skin config read at match start and the hide-flag check no longer
+  allocate or go through std's file calls. Capture borrows panes without allocating game handles. Overlay
+  lines go only to `sd:/smash-gamepad-overlay.log`, not to Skyline's TCP log. The Rust
+  allocator diagnostic reports `hook_heap_allocations=`, which must stay 0.
+- Nothing changes on screen. Log lines longer than 640 bytes are cut, and only the first 4,096 bytes of
+  `config.json` are read.
 
 ## v0.4.0
 

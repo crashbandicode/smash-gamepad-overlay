@@ -70,14 +70,14 @@ pub(crate) fn install(version: &str) -> bool {
     match skins {
         Some(s) => {
             SCRATCH.store(Box::into_raw(Box::<Scratch>::default()), Ordering::Release);
-            trace(&format!(
+            trace!(
                 "layout merge: textured skins embedded: {} panes, {} materials, {} textures, {} B of pixels, blob {} B",
                 s.pics,
                 s.mats,
                 s.textures,
                 s.data_len,
                 SKIN_BLOB.len()
-            ));
+            );
         }
         None if SKIN_BLOB.is_empty() => trace("layout merge: no textured skins embedded (default skins only)"),
         None => trace("layout merge: the embedded skin blob is invalid; default skins only"),
@@ -88,9 +88,9 @@ pub(crate) fn install(version: &str) -> bool {
     // SAFETY: `register` is ARCropolis's exported `arcrop_register_callback(Hash40, usize, CallbackFn)`.
     let register: RegisterCallback = unsafe { core::mem::transmute::<usize, RegisterCallback>(register) };
     register(LAYOUT_HASH40, max_size, on_layout_load);
-    trace(&format!(
+    trace!(
         "layout merge: ARCropolis callback registered for {LAYOUT_PATH} hash={LAYOUT_HASH40:#x} max_size={max_size} (largest base {base})"
-    ));
+    );
     true
 }
 
@@ -181,7 +181,7 @@ pub(crate) fn log_new_outcome() {
     let skin_word = SKIN_OUTCOME.load(Ordering::Relaxed);
     let (textures, skin_error, skins) = (skin_word >> 16, ((skin_word >> 8) & 0xFF) as u8, skin_word & 0xFF);
     let skin_note = if skin_error == 0 { "" } else { Error::describe(skin_error) };
-    trace(&format!(
+    trace!(
         "layout merge: load={seq} result={result} code={code} patched={patched} already={already} skins={skins} textures={textures} skin_error={skin_error} {skin_note} base={base} len={len} merge_us={us}"
-    ));
+    );
 }
