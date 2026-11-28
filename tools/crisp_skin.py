@@ -351,7 +351,12 @@ def solve(under, want):
     out = blank(want.box)
     for index, (ua, wa) in enumerate(zip(under.channels[3], want.channels[3])):
         colours = [(under.channels[c][index], want.channels[c][index]) for c in range(3)]
-        if abs(wa - ua) < 1e-6 and all(abs(w - u) < 1e-6 for u, w in colours):
+        # `under` is what the 8-bit sprites below already show, so a difference that rounds to one 8-bit step or less is
+        # their rounding and not a change this sprite makes. A sprite pixel there would repeat the released look
+        # of whatever lies under it, and hide a neighbouring button that is pressed at the same time.
+        if abs(wa - ua) * 255 < 1.5 and all(
+                abs(to_srgb(min(1.0, w + (1 - wa) * backdrop)) - to_srgb(min(1.0, u + (1 - ua) * backdrop))) * 255 < 1.5
+                for u, w in colours for backdrop in (0.0, 1.0)):
             continue
         # One opacity lets the same share of the backdrop through. A sprite can only add light up to its own
         # opacity and only remove what it covers, so where the colours need more, the opacities that would make
