@@ -170,6 +170,31 @@ def pixel_glyph(letter, left, top, w, h):
     return [same_way(loop) for loop in loops]
 
 
+def glyph_fit(letter, box, width):
+    """(left, top, wide, high, stroke width), all whole pixels, for the letter whose inked box is `box`."""
+    x0, y0, x1, y1 = box
+    width = max(1, round(width))
+    wide, high = max(3, round(x1 - x0)), max(3, round(y1 - y0))
+    if GLYPHS[letter]['odd'] and (wide - width) % 2:
+        wide += 1 if (x1 - x0) > wide else -1              # the centre line must fall on a pixel centre too
+    return round((x0 + x1 - wide) / 2), round((y0 + y1 - high) / 2), wide, high, width
+
+
+def placed_glyph(shape, where, size, anchors):
+    """The inked box of a letter shape of a picture of `size` laid over `where`, and the scale of its stroke
+    width: moved and scaled with the fitted circle it lies inside, when there is one."""
+    sx, sy = (where[2] - where[0]) / size[0], (where[3] - where[1]) / size[1]
+    x0, y0, x1, y1 = shape['box']
+    box = [where[0] + x0 * sx, where[1] + y0 * sy, where[0] + x1 * sx, where[1] + y1 * sy]
+    scale = (sx + sy) / 2
+    follow = follow_of(shape, where, sx, sy, anchors) if anchors else None
+    if follow:
+        cx, cy, grow, fx, fy = follow
+        box = [fx + (box[0] - cx) * grow, fy + (box[1] - cy) * grow, fx + (box[2] - cx) * grow, fy + (box[3] - cy) * grow]
+        scale *= grow
+    return box, scale
+
+
 def glyph_loops(letter, box, width, fit):
     """Closed loops (one per stroke segment, plus a square at each stroke end and corner) for the letter whose
     INKED box is `box` (pixels) with strokes `width` wide. Fitted: the strokes are a whole number of pixels
@@ -177,11 +202,7 @@ def glyph_loops(letter, box, width, fit):
     glyph = GLYPHS[letter]
     x0, y0, x1, y1 = box
     if fit:
-        width = max(1, round(width))
-        wide, high = max(3, round(x1 - x0)), max(3, round(y1 - y0))
-        if glyph['odd'] and (wide - width) % 2:
-            wide += 1 if (x1 - x0) > wide else -1          # the centre line must fall on a pixel centre too
-        left, top = round((x0 + x1 - wide) / 2), round((y0 + y1 - high) / 2)
+        left, top, wide, high, width = glyph_fit(letter, box, width)
         x0, y0, x1, y1 = left, top, left + wide, top + high
         if width == 1:
             return pixel_glyph(letter, left, top, max(wide, 3), max(high, 5))
@@ -331,7 +352,8 @@ class Fitter:
     lattice and one diameter parity, the pair that moves edges least; each circle of the group is then drawn
     with the nearest whole diameter of that parity about that centre, so rings are whole pixels wide. The
     other shapes of a picture that lie inside one of its circles (a letter, a cut-off rim) follow that circle's
-    shift and scale. Everything else is left where the art puts it."""
+    shift and scale; a letter in the pad's picture takes the box of its button's own letter. Straight edges
+    go to pixel boundaries (`Guides`). Everything else is left where the art puts it."""
 
     NEAR = 0.6
 
@@ -356,6 +378,20 @@ class Fitter:
                     if best is None or cost < best[0]:
                         best = (cost, parity, centre)
                 self.groups.append({'x': cx, 'y': cy, 'parity': best[1], 'centre': best[2]})
+        # A button's letter is drawn twice: light in the pad's picture, and dark in the button's sprite, which
+        # lies over it at part strength while the button is released. Both get the box the sprite's letter is
+        # fitted to at its released size, so they cover the same pixels: {letter: (its picture, box)}.
+        self.letters = {}
+        for control in spec['controls']:
+            if control['kind'] != 'button':
+                continue
+            picture, where = pictures[control['image']], cs.rect(control, k)
+            anchors = self.plan(picture, where)[1]
+            for shape in picture['shapes']:
+                if 'glyph' in shape:
+                    box, scale = placed_glyph(shape, where, picture['size'], anchors)
+                    left, top, wide, high, _ = glyph_fit(shape['glyph'], box, shape['width'] * scale)
+                    self.letters[shape['glyph']] = (picture, (left, top, left + wide, top + high))
 
     @staticmethod
     def whole(d, parity):
@@ -431,13 +467,12 @@ class VectorPicture:
             # A shape with no fitted circle of its own follows the largest fitted circle it lies inside.
             follow = follow_of(shape, where, sx, sy, anchors)
         if 'glyph' in shape:
-            x0, y0, x1, y1 = shape['box']
-            box = [where[0] + x0 * sx, where[1] + y0 * sy, where[0] + x1 * sx, where[1] + y1 * sy]
-            scale = (sx + sy) / 2
-            if follow:
-                cx, cy, grow, fx, fy = follow
-                box = [fx + (box[0] - cx) * grow, fy + (box[1] - cy) * grow, fx + (box[2] - cx) * grow, fy + (box[3] - cy) * grow]
-                scale *= grow
+            box, scale = placed_glyph(shape, where, self.size, anchors)
+            if self.fit is not None:
+                # In the pad's picture a letter takes the pixels of its button's own letter, which lies over it.
+                own = self.fit.letters.get(shape['glyph'])
+                if own and own[0] is not self.traced:
+                    box = list(own[1])
             self.weight = 1.0
             if self.fit is not None and not self.fit.bold:
                 self.weight = min(1.0, shape['width'] * scale / max(1, round(shape['width'] * scale)))
