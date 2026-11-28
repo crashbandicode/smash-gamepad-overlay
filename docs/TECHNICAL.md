@@ -43,11 +43,11 @@ load ([Textured skins](#textured-skins-drawn-at-their-own-size)).
 
 ## Textured skins: drawn at their own size
 
-Since 0.5.0 the two textured skins are drawn one texel per screen pixel. The
-art is v0.4.0's, unchanged: each original image is scaled once, offline, to
-the pixels it is drawn at. There are eight sets, one RGBA8 atlas each: two
-skins, two HUD sizes (P1's part, and the smaller part the game uses with five
-to eight players) and two output heights (1080p docked, 720p handheld). The
+Since 0.5.0 the two textured skins are drawn one texel per screen pixel, from
+pictures made for exactly the size they are drawn at. The art is v0.4.0's,
+kept as vector shapes. There are eight sets, one RGBA8 atlas each: two skins,
+two HUD sizes (P1's part, and the smaller part the game uses with five to
+eight players) and two output heights (1080p docked, 720p handheld). The
 layout space is 1920 x 1080 units with its origin at the screen centre, so one
 unit is one pixel docked and two thirds of a pixel handheld.
 
@@ -59,36 +59,63 @@ unit is one pixel docked and two thirds of a pixel handheld.
   of each letter's texels were skipped and its edges broke up.
   `python3 tools/skin_scale_check.py` prints the ratio for every pane and
   fails unless each is 1.
-- **Sizes:** exactly v0.4.0's. A set's scale is the HUD part's scale (0.55,
-  or 0.5 with five to eight players) times the skin's root scale (0.42 Switch,
-  0.62 GameCube) times height / 1080. The Switch pad is 295.68 x 222.92 pixels
-  at 1080p in a 296 x 224 sprite (268.8 wide in a 270 x 204 sprite with five
-  to eight players), the GameCube pad 301.1 x 104.7 in 302 x 106 (274 x 96);
-  handheld is two thirds of each. `tools/tests/test_faithful_skin.py` holds
-  the sizes.
-- **Scaling:** `python3 tools/crisp_skin.py build` resamples each original
-  image with a Lanczos filter, in linear light with premultiplied alpha,
-  straight into the rectangle v0.4.0 drew it in on the output pixel grid, and
-  crops each sprite at whole pixels. It writes the atlases
-  `assets/skins/<skin>[-compact]-<height>.png`, the skin blob
-  `assets/skins/sgpo-skins.bin` (212 panes, 8 materials, 8 textures) and the
-  element tables `src/skin_crisp.rs`. The full-resolution originals are not
-  in the repository; `SGPO_ORIGINAL_SKINS` names their folder. Without it,
-  `crisp_skin.py check` compares the blob, the tables and the packing with
-  the committed atlases. Details: `assets/skins/PROVENANCE.md`.
+- **Why vectors:** a picture resized to the drawn size is no longer broken
+  up, but an edge or a letter stroke that falls between two pixels is still
+  spread over both. The game's own HUD art has its edges on pixel boundaries.
+  So the art is traced into shapes, and the shapes are moved onto the pixel
+  grid of each size before they are drawn.
+- **Sizes:** v0.4.0's. A set's scale is the HUD part's scale (0.55, or 0.5
+  with five to eight players) times the skin's root scale (0.42 Switch, 0.62
+  GameCube) times height / 1080. The Switch pad is 295.68 x 222.92 pixels at
+  1080p; its sprite is the whole pixels that hold it plus a clear pixel on
+  every side, 298 x 226 (272 x 206 with five to eight players), and the
+  GameCube pad's is 304 x 108 (276 x 98). Handheld is two thirds of each.
+  `tools/tests/test_faithful_skin.py` holds the sizes.
+- **Source:** `assets/skins/switch_pro.vec.json` and `gamecube.vec.json`,
+  traced from the original art by `tools/vec_trace.py`: flat shapes with
+  outlines to a quarter of a pixel, circles as circles, the letters A, B, X
+  and Y as strokes, and for the GameCube-style skin a base colour with shade
+  bands and an even drift of colour. The full-resolution originals are not in
+  the repository and are needed only to trace again (`SGPO_ORIGINAL_SKINS`).
+- **Fitting:** `tools/vec_raster.py` places each picture for one set and fits
+  it to that set's pixel grid. Circles that share a centre (a button's ring,
+  disc and pressed rim) get whole diameters about one centre on the grid.
+  Level and upright edges go to pixel boundaries, so a rim is a whole pixel
+  wide. A letter whose strokes are under a pixel wide becomes a letter of
+  whole pixels, and the letter in the pad's picture takes the same pixels as
+  the letter in its button's sprite. Letters are drawn at full strength
+  (`LETTERS_FULL_STRENGTH` in `tools/crisp_skin.py`; when off, a letter gets
+  the opacity of its true stroke width, which is fainter).
+- **Rendering:** `python3 tools/crisp_skin.py build` renders the atlases from
+  the fitted shapes at build time (`tools/vec_program.py`), in linear light,
+  and writes `assets/skins/<skin>[-compact]-<height>.png`, the skin blob
+  `assets/skins/sgpo-skins.bin` (220 panes, 8 materials, 8 textures) and the
+  element tables `src/skin_crisp.rs`. `crisp_skin.py check` fails when a
+  committed file differs from what the vector files render. The plugin
+  embeds the blob and draws the atlases; it does not draw vectors itself. A
+  renderer inside the plugin was built and gave the same bytes, but drawing
+  eight textures at every match load took about 1.5 s in Eden and 3.2 MB of
+  work space (branch `review/vector-in-plugin`). To change a skin's look or
+  add a size, change the vector file or the set table and run the build
+  again. Details: `assets/skins/PROVENANCE.md`.
 - **Released and pressed looks:** v0.4.0 drew a released button as its image
   at 70/255 over the pad and a pressed one at full opacity and 1.05 of its
   size, blended in linear light. Scaling a pane at draw time would resample
-  it, so the looks are made offline. The pad's sprite carries the released
-  look of most buttons. A pressed button is a sprite of its own, shown only
-  while pressed, computed so that over what is under it the result is
-  v0.4.0's pressed picture. Where a pressed button would have to uncover a
-  transparent part of the pad (the Switch shoulder buttons and L3, every
-  GameCube button), the released look is a pane of its own instead, hidden
-  while the button is pressed. `python3 tools/crisp_skin.py report` prints,
-  for every set, the largest difference from v0.4.0's picture with nothing
-  pressed and with each button pressed: at most 7 of 255, in a few faint
-  edge pixels where 8-bit opacity is the limit.
+  it, so the looks are made at build time. The pad's sprite carries the
+  released look of most buttons. A pressed button is a sprite of its own,
+  shown only while pressed, computed so that over what is under it the result
+  is the pressed picture; it is clear wherever it would change nothing
+  (`tools/tests/test_pressed_sprites.py`). Where a pressed button would have
+  to uncover a transparent part of the pad (the Switch shoulder buttons and
+  L3, every GameCube button), the released look is a pane of its own instead,
+  hidden while the button is pressed.
+- **Analog triggers:** v0.4.0 grew and brightened a GameCube trigger with its
+  travel. A trigger now has three sprites, for a light, a half and a full
+  press; the plugin shows exactly one, changing at a quarter and at three
+  quarters of the travel, and sets its opacity from the travel
+  (`crates/sgpo-ui-cache-metadata/src/crisp.rs`,
+  `tools/tests/test_analog_trigger.py`). The size therefore changes in three
+  steps instead of smoothly.
 - **Placement:** a skin marked `crisp` ignores the placement's scale. Each
   frame the plugin reads the global matrix of the skin root's parent and sets
   the root's scale to its inverse and its position to the nearest multiple of
@@ -103,25 +130,14 @@ unit is one pixel docked and two thirds of a pixel handheld.
   skin swap.
 - **Sticks:** a stick cap is a sprite at its v0.4.0 rest position and moves
   in whole output pixels.
-- **Memory:** the eight atlases occupy 2,572,288 bytes of pixels in the
-  layout the game loads, the same as v0.4.0's 36 BC7 textures.
-
-### Where the pictures come from
-
-The skins' source is vector: `assets/skins/switch_pro.vec.json` and `gamecube.vec.json`, traced from the
-original art by `tools/vec_trace.py` (flat shapes, exact circles, the letters A, B, X, Y as strokes, and for the
-GameCube-style skin shade bands and an even drift of colour). `tools/crisp_skin.py build` draws them into the
-eight atlases at build time:
-
-1. `tools/vec_raster.py` places each picture for one set (a skin at one HUD size and one output height) and fits
-   it to that set's pixel grid: circles that share a centre get whole diameters about one snapped centre,
-   level and upright edges go to pixel boundaries, a letter with strokes under a pixel becomes a pixel design.
-2. `tools/vec_program.py` writes the fitted outlines as a program and renders the atlas from it.
-
-The plugin embeds the atlases (`assets/skins/sgpo-skins.bin`) and draws them one texel per pixel; it does not
-draw vectors itself. A renderer inside the plugin exists on the branch `ref/vector-in-plugin` and gives the
-same bytes, but drawing eight textures at every match load took about 1.5 s in Eden and 3.2 MB of work space.
-To change a skin's look or add a size, change the vector file or the set table and run the build again.
+- **Tests on the committed atlases:** every texture is drawn at its own size
+  and every pane edge is a whole pixel (`tools/tests/test_crisp_skin.py`);
+  straight edges start at full strength (`test_straight_edges.py`); a
+  released button's letter is one letter (`test_letter_agreement.py`). No
+  test measures how close the vector art is to the original pictures;
+  `tools/vec_raster.py proof` does, against the originals.
+- **Memory:** the eight atlases occupy 2,826,240 bytes of pixels in the
+  layout the game loads; v0.4.0's 36 BC7 textures occupied 2,572,288.
 
 ## How it renders
 
@@ -290,8 +306,9 @@ converter.
 
 ## Clips in the README
 
-The Training clip and the before/after pictures at the top of the README
-(2026-11-27) were taken from Eden's own window at the game's output size: the
+The Training clip (2026-11-27) and the before/after pictures at the top of
+the README (v0.4.0 on 2026-11-27, v0.5.0 on 2026-11-28) were taken from Eden's
+own window at the game's output size: the
 render window fullscreen on a 1920 x 1080 display for docked mode, and reset
 to 1280 x 720 after switching Eden to handheld mode, so one game pixel is one
 captured pixel. The clip is the display recorded at 1920 x 1080 and encoded

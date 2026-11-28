@@ -1,8 +1,9 @@
 # Skin assets: provenance
 
 The two textured skins are the project's own art, by crashbandicode, under the project's licence (MIT). They are
-the art v0.4.0 drew. Nothing was redrawn: each atlas here is that art scaled once, offline, to the pixels the
-overlay draws it at.
+the art v0.4.0 drew, traced into vector shapes: the same shapes, colours and sizes, with edges and letters put on
+whole pixels at each size the overlay draws it at. The vector files are the source; the atlases are rendered from
+them at build time.
 
 | File | What it is | Made by |
 | --- | --- | --- |
@@ -20,15 +21,22 @@ overlay draws it at.
 
 ## How the atlases are made
 
-`tools/crisp_skin.py` takes each original image at full resolution (the Switch pad is 1280 x 968) and resamples
-it with a Lanczos filter, in linear light with premultiplied alpha, straight into the rectangle v0.4.0 drew it
-in, for each HUD size and output height. The pad's picture carries the released look of most buttons (their
-image at 70/255, as v0.4.0 blended it); a pressed button's sprite is computed so that, drawn over the pad, it
-gives v0.4.0's pressed look (the image at full opacity and 1.05 of its size). `python3 tools/crisp_skin.py
-report` prints how far each state is from that look.
+1. **Trace, once per skin.** `tools/vec_trace.py` turns each original image at full resolution (the Switch pad is
+   1280 x 968) into flat shapes: outlines to a quarter of a pixel, circles as circles, and for the GameCube-style
+   skin a base colour with shade bands and an even drift of colour. `tools/vec_glyphs.py` replaces the traced
+   letters A, B, X and Y with stroke letters. The results are the two `.vec.json` files.
+2. **Fit, per set.** For each HUD size and output height, `tools/vec_raster.py` lays every picture into the
+   rectangle v0.4.0 drew it in and moves its edges onto that size's pixel grid: circles that share a centre get
+   whole diameters about one centre, level and upright edges go to pixel boundaries, and a letter whose strokes
+   are under a pixel wide becomes a letter of whole pixels.
+3. **Render.** `tools/vec_program.py` draws each set's atlas from the fitted shapes, in linear light. The pad's
+   picture carries the released look of most buttons (their image at 70/255, as v0.4.0 blended it); a pressed
+   button's sprite is computed so that, drawn over the pad, it gives the pressed look (the image at full opacity
+   and 1.05 of its size).
 
-The full-resolution originals are not in the repository, as the skin blob built from them never was up to
-v0.4.0. `SGPO_ORIGINAL_SKINS` names their folder (`<source>/<image>.png`); with it, `crisp_skin.py check` and
-`tools/tests/test_faithful_skin.py` compare the committed atlases with a fresh resampling.
+`python3 tools/crisp_skin.py build` runs steps 2 and 3 and needs only the files here; `crisp_skin.py check` fails
+when a committed atlas differs from what they render. The full-resolution originals are not in the repository, as
+the skin blob built from them never was up to v0.4.0. `SGPO_ORIGINAL_SKINS` names their folder
+(`<source>/<image>.png`); step 1 needs it, and nothing else does.
 
 Rendered with Pillow 12.1.1.

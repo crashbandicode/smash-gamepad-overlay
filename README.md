@@ -11,41 +11,55 @@ controller inside the game's HUD, so a capture card records it with the match.
 It shows the buttons and sticks the game received for P1, on that player's own
 button layout, so inputs another plugin writes for P1 (a CPU pilot) show too.
 Since v0.4.0 it is a single NRO, with two textured controller skins built in:
-no patched layout file is needed.
+no patched layout file is needed. Since v0.5.0 those skins are sharp.
 
-![The unreleased 0.5.0 build in Training at 1080p: Mario and Link on Final Destination, and the controller right of the CPU's HUD with A, B and ZR lit and the left stick pushed down](docs/media/gamepad-crisp-training.png)
+![v0.5.0 in Training at 1080p: Mario and Link on Final Destination, and the controller right of the CPU's HUD with A, B and ZR lit and the left stick pushed down](docs/media/v050-training.png)
 
-*The unreleased 0.5.0 build in Training in Eden, 2026-11-27, docked (1080p), an unscaled frame: A, B and ZR held, left stick down.*
+*v0.5.0 in Training in Eden, 2026-11-28, docked (1080p), an unscaled frame: A, B and ZR held, left stick down.*
 
-### The same gamepad, sharp (unreleased 0.5.0)
+### The same gamepad, sharp (v0.5.0)
 
-The pad looks as it did in v0.4.0: the same art, size, place and pressed look.
-Only the blur is gone. Up to v0.4.0 the pad was a 1280 x 968 texture that the
+The pad is the same art in the same place at the same size, with clean edges
+and readable letters. Up to v0.4.0 the pad was a 1280 x 968 texture that the
 game drew 4.3 times smaller (6.5 times in handheld), which broke up its edges
-and the button letters. Now the same art is scaled once, offline, to the exact
-pixels it is drawn at, for 1080p (docked) and 720p (handheld), and drawn one
-texel per pixel.
+and the button letters. Now the art is kept as vector shapes, fitted to the
+pixel grid of each size it is drawn at (1080p docked, 720p handheld), and
+drawn one texel per pixel.
 
-| A, B and ZR held, left stick down | v0.4.0 | 0.5.0 (unreleased) |
+| A, B and ZR held, left stick down | v0.4.0 | v0.5.0 |
 | --- | --- | --- |
-| Docked, 1080p | ![v0.4.0 at 1080p: the pad's edges are jagged, the letters on the buttons are broken up and the lit B reads as an R](docs/media/crisp-before-1080.png) | ![0.5.0 at 1080p: the same pad with clean edges; X, Y, A and B are readable, A and B are lit](docs/media/crisp-after-1080.png) |
-| Handheld, 720p | ![v0.4.0 at 720p: the letters are a few stray pixels](docs/media/crisp-before-720.png) | ![0.5.0 at 720p: the same pad with clean edges and A and B readable on the lit buttons](docs/media/crisp-after-720.png) |
+| Docked, 1080p | ![v0.4.0 at 1080p: the pad's edges are jagged, the letters on the buttons are broken up and the lit B reads as an R](docs/media/v050-switch-1080-before.png) | ![v0.5.0 at 1080p: the same pad with clean edges; X, Y, A and B are readable, A and B are lit](docs/media/v050-switch-1080-after.png) |
+| Handheld, 720p | ![v0.4.0 at 720p: the letters are a few stray pixels](docs/media/v050-switch-720-before.png) | ![v0.5.0 at 720p: the same pad with clean edges and A and B readable on the lit buttons](docs/media/v050-switch-720-after.png) |
+| The letters, docked | ![v0.4.0 at 1080p, enlarged: X and Y are smudges, the lit A is broken and the lit B reads as an R](docs/media/v050-letters-1080-before.png) | ![v0.5.0 at 1080p, enlarged: X, Y, A and B in clean strokes](docs/media/v050-letters-1080-after.png) |
+| The letters, handheld | ![v0.4.0 at 720p, enlarged: each letter is a few stray pixels](docs/media/v050-letters-720-before.png) | ![v0.5.0 at 720p, enlarged: X, Y, A and B as small pixel letters](docs/media/v050-letters-720-after.png) |
 
-*The same Training scene in two Eden sessions on 2026-11-27, one with each
-build. Each picture is a crop of an unscaled frame, enlarged 2 times (1080p) or
-3 times (720p) with no smoothing, so one game pixel is one flat square. The
-stage behind the pad moves, so the backdrop differs.*
+*The same Training scene in Eden, one session per build (v0.4.0 on 2026-11-27,
+v0.5.0 on 2026-11-28). Each picture is a crop of an unscaled frame, enlarged
+by a whole factor with no smoothing (2 and 3 times for the pad, 8 and 12 times
+for the letters), so one game pixel is one flat square. The stage behind the
+pad moves, so the backdrop differs.*
 
-![The GameCube-style skin at 1080p: white trigger bars, a white and a yellow octagonal stick gate, a d-pad, a start button and the face buttons in neon outlines on a black panel; A is filled green, X is filled white and the main stick is pushed right](docs/media/gamepad-gamecube.png)
+| B, Y and the C-stick held | v0.4.0 | v0.5.0 |
+| --- | --- | --- |
+| Docked, 1080p | ![The GameCube-style skin in v0.4.0 at 1080p: neon outlines on a black panel with soft edges; Y is filled white and the C-stick is pushed left](docs/media/v050-gamecube-1080-before.png) | ![The same in v0.5.0: the same shapes and colours with clean edges](docs/media/v050-gamecube-1080-after.png) |
+| Handheld, 720p | ![The GameCube-style skin in v0.4.0 at 720p](docs/media/v050-gamecube-720-before.png) | ![The same in v0.5.0 at 720p, with clean edges](docs/media/v050-gamecube-720-after.png) |
 
-*The GameCube-style skin (`gamecube_tron_builtin`) in the 0.5.0 session, with
-A, X and the main stick held; enlarged 2 times.*
+*The GameCube-style skin (`gamecube_tron_builtin`) in the same sessions,
+enlarged 2 and 3 times.*
+
+Larger comparisons, with the game's own HUD beside the pad: Switch-style
+[docked](docs/media/v050-three-way-switch-docked.png) and
+[handheld](docs/media/v050-three-way-switch-handheld.png), GameCube-style
+[docked](docs/media/v050-three-way-gamecube-docked.png) and
+[handheld](docs/media/v050-three-way-gamecube-handheld.png). The middle picture
+in each is a first attempt that only resized the old art; it was never
+released.
 
 ### Earlier clips (v0.4.0 and v0.3.1)
 
 <video src="https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/media/blob/6a6e1f2f6c1f6d321b36510ab2e07db30ebec9f0" aria-label="v0.4.0 in Training with no layout.arc on the card: Mario jabs, throws a fireball and jumps, and the controller right of the CPU&#x27;s HUD lights each input; a HUD mod draws the damage decimals as solid blocks, and TrainingRooms&#x27; own bars run at the top" autoplay muted loop playsinline controls></video> [Open the clip](docs/media/gamepad-nro-only.mp4)
 
-*Built-in overlay with TrainingRooms and a HUD mod in Eden (v0.4.0, the default square skin, which 0.5.0 does not change).*
+*Built-in overlay with TrainingRooms and a HUD mod in Eden (v0.4.0, the default square skin, which v0.5.0 does not change).*
 
 <video src="https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/media/blob/ed0e6795989332a1c25c059bc9bc413f3e7bab6a" aria-label="Overlay in Training: Captain Falcon walks, attacks, jumps, shields and smashes, and the controller right of the CPU&#x27;s HUD lights each input" autoplay muted loop playsinline controls></video> [Open the clip](docs/media/gamepad-training.mp4)
 
@@ -53,12 +67,11 @@ A, X and the main stick held; enlarged 2 times.*
 
 <video src="https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/media/blob/304064bed63fc5e48f4eca3ff0d3821765dc8abb" aria-label="Overlay in a match: Sheik against a CPU Wolf on Yoshi&#x27;s Story, from GO! on; the controller beside P1&#x27;s HUD shows the stick as it tilts and the buttons as they are pressed" autoplay muted loop playsinline controls></video> [Open the clip](docs/media/gamepad-match.mp4)
 
-*Controller inputs beside P1's HUD in a match (v0.3.1). No clip has been recorded with the 0.5.0 build yet; it draws the same art, sharper.*
+*Controller inputs beside P1's HUD in a match (v0.3.1). No clip has been recorded with v0.5.0 yet; it draws the same art, sharper.*
 
 ## Current release
 
-smash-gamepad-overlay v0.4.0 (2026-11-18) shows P1’s controller in the HUD for players and capture-card recordings.
-The sharp gamepad above is not released yet (0.5.0); what was tested is in [docs/STATUS.md](docs/STATUS.md).
+smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for players and capture-card recordings.
 
 ## What you need
 
@@ -73,7 +86,7 @@ The sharp gamepad above is not released yet (0.5.0); what was tested is in [docs
 ## Install
 
 1. Fully close Smash. In Eden, use its `sdmc` folder for `sd:/`.
-2. Download [libsmash_gamepad_overlay.nro](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/download/v0.4.0/libsmash_gamepad_overlay.nro) and copy it to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmash_gamepad_overlay.nro`.
+2. Download [libsmash_gamepad_overlay.nro](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/download/v0.5.0/libsmash_gamepad_overlay.nro) and copy it to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmash_gamepad_overlay.nro`.
 3. Keep `manifest.json` and `SHA256SUMS.txt` on your computer if you want to verify the download.
 
 **Update.** Replace the NRO and keep your config. You may remove the old `sd:/ultimate/mods/smash-gamepad-overlay/ui/` folder.
@@ -84,20 +97,38 @@ The sharp gamepad above is not released yet (0.5.0); what was tested is in [docs
 
 | Change | Guide |
 | --- | --- |
-| Install the overlay and four controller skins with one file. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.4.0/docs/NRO-ONLY-DESIGN.md) |
-| Keep compatible HUD mods that edit the same layout. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.4.0/docs/NRO-ONLY-DESIGN.md) |
+| Both controller skins are sharp: clean edges and readable A, B, X and Y. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
+| A GameCube trigger shows a light, a half and a full press. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
+| The overlay uses no heap memory inside the game's hooks. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#hooks-use-no-heap) |
+| The overlay's log goes only to `sd:/smash-gamepad-overlay.log`. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#hooks-use-no-heap) |
+
+| A, B and ZR held, left stick down | v0.4.0 | v0.5.0 |
+| --- | --- | --- |
+| Docked, 1080p | ![v0.4.0 at 1080p: jagged edges, broken letters, the lit B reads as an R](docs/media/v050-switch-1080-before.png) | ![v0.5.0 at 1080p: clean edges; X, Y, A and B are readable](docs/media/v050-switch-1080-after.png) |
+| Handheld, 720p | ![v0.4.0 at 720p: the letters are a few stray pixels](docs/media/v050-switch-720-before.png) | ![v0.5.0 at 720p: clean edges and readable letters](docs/media/v050-switch-720-after.png) |
+
+Larger, with a resized-art attempt that was never released and the game's own HUD beside the pad: Switch-style [docked](docs/media/v050-three-way-switch-docked.png) and [handheld](docs/media/v050-three-way-switch-handheld.png), GameCube-style [docked](docs/media/v050-three-way-gamecube-docked.png) and [handheld](docs/media/v050-three-way-gamecube-handheld.png).
+
+| Size | v0.4.0 | v0.5.0 |
+| --- | ---: | ---: |
+| The NRO | 454,656 bytes | 401,408 bytes |
+| Its `.bss` | 4,096 bytes | 4,096 bytes |
+| Skin pixels added to the HUD layout at load | 2,572,288 bytes | 2,826,240 bytes |
 
 ## Tested on
 
 | Feature | Hardware | Eden |
 | --- | --- | --- |
-| Switch Pro skin and repeat loads | yes | yes |
-| GameCube skin | yes | no |
-| Coexistence with another HUD mod | no | yes |
+| Sharp Switch Pro skin, docked and handheld | no | yes |
+| Sharp GameCube skin, docked and handheld | no | yes |
+| GameCube triggers pressed or half pressed | no | no |
+| No heap use inside hooks | no | yes |
+| Matches and the five-to-eight-player HUD with the sharp skins | no | no |
 
 ## Known limits
 
-Waiting-room practice uses a different HUD and shows no overlay. [Guide](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.4.0/docs/NRO-ONLY-DESIGN.md)
+- Waiting-room practice uses a different HUD and shows no overlay. [Guide](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/NRO-ONLY-DESIGN.md)
+- A GameCube trigger grows in three steps between a light and a full press, not smoothly. [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size)
 
 [Earlier releases](CHANGELOG.md)
 

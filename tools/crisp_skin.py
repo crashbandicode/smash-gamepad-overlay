@@ -1,18 +1,19 @@
-"""Build the textured skins from their original art, pre-scaled to exactly the size the overlay draws them.
+"""Build the textured skins from their vector art, rendered at exactly the size the overlay draws them.
 
-    python3 tools/crisp_skin.py build     resample, pack and write every generated file
+    python3 tools/crisp_skin.py build     fit, render, pack and write every generated file
     python3 tools/crisp_skin.py check     regenerate in memory and fail on any difference from the committed files
-    python3 tools/crisp_skin.py report    how closely each pressed sprite reproduces the original pressed look
+    python3 tools/crisp_skin.py report    where closeness to the original art is measured
 
 Up to v0.4.0 the skins were full-resolution textures (the Switch pad 1280 x 968) that the game drew at 0.231 of
-their size through a bilinear sampler: 4.3 texels per pixel, 6.5 in handheld. That minification was the blur. The
-art is unchanged here. It is scaled once, offline, with a Lanczos filter in linear light and premultiplied alpha,
-to the pixel sizes v0.4.0 drew it at, and the plugin draws the result one texel per pixel.
+their size through a bilinear sampler: 4.3 texels per pixel, 6.5 in handheld. That minification was the blur.
+Since 0.5.0 the art is kept as vector shapes, fitted to the pixel grid of each size it is drawn at
+(`vec_raster.py`) and rendered here at build time (`vec_program.py`), and the plugin draws the result one texel
+per pixel.
 
 Inputs: `assets/skins/<skin>.json`, the v0.4.0 geometry in the skin's own units (each control's image, centre,
-size and a stick's travel; the skin's root scale; a released button's opacity and a pressed one's scale), and the
-full-resolution originals `<SGPO_ORIGINAL_SKINS>/<source>/<image>.png`. The originals are not in the repository;
-without them `check` still compares the blob, the table and the packing with the committed atlases.
+size and a stick's travel; the skin's root scale; a released button's opacity and a pressed one's scale), and
+`assets/skins/<skin>.vec.json`, the art as vector shapes (`vec_trace.py` makes it from the full-resolution
+originals, which are not in the repository; nothing here needs them).
 
 A set is one skin at one HUD size (`regular`: P1's parts at 0.55; `compact`: the five-to-eight-player parts at
 0.5) and one output height. Its scale is parts scale x root scale x height / 1080 output pixels per skin unit,

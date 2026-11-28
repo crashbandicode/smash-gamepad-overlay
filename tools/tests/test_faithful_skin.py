@@ -1,12 +1,11 @@
-"""The textured skins look as v0.4.0 drew them: the same art at the same sizes, only resampled offline.
+"""The textured skins are the size v0.4.0 drew them at.
 
     python3 -m unittest tools.tests.test_faithful_skin
 
-The size test reads committed files only. The look test needs the full-resolution originals
-(`SGPO_ORIGINAL_SKINS`), which are not in the repository, and is skipped without them.
+Reads committed files only. How close the vector art is to the original pictures is not tested here:
+`tools/vec_raster.py proof` measures it against the full-resolution originals, which are not in the repository.
 """
 import math
-import os
 import re
 import sys
 import unittest
@@ -56,18 +55,6 @@ class FaithfulSkin(unittest.TestCase):
             self.assertIn(f'sgpo_{tag}_background', panes, f'{table} for {part} at {height}p')
             drawn = [side * height / 1080 for side in panes[f'sgpo_{tag}_background']]
             self.assertEqual(drawn, expected, f'{tag}: v0.4.0 drew {width * k:.2f} x {rows * k:.2f} pixels')
-
-    @unittest.skipUnless(os.environ.get('SGPO_ORIGINAL_SKINS'), 'needs the full-resolution originals')
-    def test_every_state_is_the_original_look(self):
-        """Nothing pressed, and each button pressed alone: the sprites as the plugin draws them against the
-        original art composed as v0.4.0 composed it. The few steps allowed are 8-bit alpha on faint edges."""
-        atlases = crisp_skin.rendered()
-        self.assertEqual(len(atlases), len(SETS))
-        for (spec, set_name, height, image, rects, errors), kept in zip(atlases, crisp_skin.committed()):
-            label = crisp_skin.file_stem(spec, set_name, height)
-            self.assertEqual(image.tobytes(), kept[3].tobytes(), f'{label}: the committed atlas is not the originals resampled')
-            for state, error in errors.items():
-                self.assertLessEqual(error, 8.0, (label, state))
 
 
 if __name__ == '__main__':
