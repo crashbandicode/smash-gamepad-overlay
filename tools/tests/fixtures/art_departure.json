@@ -1,0 +1,120 @@
+{
+ "note": "Departure of the vector skins from the original art, per view; see tools/tests/test_trigger_art.py and docs/TECHNICAL.md. Recorded for the accepted vector design of v0.5.0.",
+ "over": 8,
+ "pads": {
+  "switch_pro-1080": {
+   "unfitted": {
+    "worst": 115.98,
+    "over": 2962,
+    "pixels": 67348
+   },
+   "fitted": {
+    "worst": 224.24,
+    "over": 4010,
+    "pixels": 67348
+   }
+  },
+  "switch_pro-720": {
+   "unfitted": {
+    "worst": 104.98,
+    "over": 1570,
+    "pixels": 30400
+   },
+   "fitted": {
+    "worst": 214.03,
+    "over": 2457,
+    "pixels": 30400
+   }
+  },
+  "gamecube-1080": {
+   "unfitted": {
+    "worst": 77.7,
+    "over": 4901,
+    "pixels": 32832
+   },
+   "fitted": {
+    "worst": 202.93,
+    "over": 6652,
+    "pixels": 32832
+   }
+  },
+  "gamecube-720": {
+   "unfitted": {
+    "worst": 67.76,
+    "over": 2739,
+    "pixels": 14688
+   },
+   "fitted": {
+    "worst": 219.36,
+    "over": 4180,
+    "pixels": 14688
+   }
+  },
+  "switch_pro-compact-1080": {
+   "unfitted": {
+    "worst": 106.71,
+    "over": 2316,
+    "pixels": 56032
+   },
+   "fitted": {
+    "worst": 203.76,
+    "over": 3571,
+    "pixels": 56032
+   }
+  },
+  "switch_pro-compact-720": {
+   "unfitted": {
+    "worst": 112.63,
+    "over": 1370,
+    "pixels": 25116
+   },
+   "fitted": {
+    "worst": 133.23,
+    "over": 2087,
+    "pixels": 25116
+   }
+  },
+  "gamecube-compact-1080": {
+   "unfitted": {
+    "worst": 68.6,
+    "over": 4057,
+    "pixels": 27048
+   },
+   "fitted": {
+    "worst": 208.05,
+    "over": 6092,
+    "pixels": 27048
+   }
+  },
+  "gamecube-compact-720": {
+   "unfitted": {
+    "worst": 73.56,
+    "over": 2348,
+    "pixels": 12276
+   },
+   "fitted": {
+    "worst": 230.0,
+    "over": 3799,
+    "pixels": 12276
+   }
+  }
+ },
+ "triggers": {
+  "gamecube-1080 GcRTrigger 16384": 177.94,
+  "gamecube-1080 GcRTrigger 32767": 208.52,
+  "gamecube-1080 GcLTrigger 16384": 174.39,
+  "gamecube-1080 GcLTrigger 32767": 205.2,
+  "gamecube-720 GcRTrigger 16384": 154.27,
+  "gamecube-720 GcRTrigger 32767": 182.95,
+  "gamecube-720 GcLTrigger 16384": 148.39,
+  "gamecube-720 GcLTrigger 32767": 178.9,
+  "gamecube-compact-1080 GcRTrigger 16384": 95.37,
+  "gamecube-compact-1080 GcRTrigger 32767": 136.7,
+  "gamecube-compact-1080 GcLTrigger 16384": 90.19,
+  "gamecube-compact-1080 GcLTrigger 32767": 131.05,
+  "gamecube-compact-720 GcRTrigger 16384": 93.67,
+  "gamecube-compact-720 GcRTrigger 32767": 125.32,
+  "gamecube-compact-720 GcLTrigger 16384": 111.86,
+  "gamecube-compact-720 GcLTrigger 32767": 118.81
+ }
+}

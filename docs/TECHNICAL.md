@@ -117,8 +117,17 @@ unit is one pixel docked and two thirds of a pixel handheld.
   `tools/tests/test_analog_trigger.py`). The size therefore changes in three
   steps instead of smoothly. The size test checks the nominal scale, not the
   final pixels. `test_trigger_art.py`, run with `SGPO_ORIGINAL_SKINS` set,
-  compares the embedded atlas pixels with the original PNGs at half and full
-  travel. Grid fitting changes edge coverage even at those two travels.
+  compares the embedded atlas pixels with the original PNGs: each trigger at
+  half and full travel, and each set's pad with nothing pressed, both as the
+  trace alone draws it and as it ships. Grid fitting changes edge coverage
+  even at those two travels, so the test holds every view to the figure
+  recorded for it in `tools/tests/fixtures/art_departure.json` and fails only
+  when a view gets further from the art. The recorded figures are those of
+  the vector design accepted for v0.5.0 (ruling of 2026-11-28, about 03:52Z):
+  the trace alone leaves 4 to 6% of the Switch pad's pixels and 15 to 19% of
+  the GameCube pad's more than 8/255 off, and the shipped pad 6 to 8% and 20
+  to 31%. `python3 tools/tests/test_trigger_art.py record` rewrites them;
+  do that only for a change that has been accepted.
 - **Placement:** a skin marked `crisp` ignores the placement's scale. Each
   frame the plugin reads the global matrix of the skin root's parent and sets
   the root's scale to its inverse and its position to the nearest multiple of
