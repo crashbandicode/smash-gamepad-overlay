@@ -18,7 +18,8 @@ use std::sync::atomic::{AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 use sgpo_layout_merge::{
-    merge_in_place, merge_with, Error, Scratch, SkinBlob, LAYOUT_HASH40, LAYOUT_PATH, MAX_GROWTH, VANILLA_LEN_13_0_5,
+    merge_drawn, merge_in_place, merge_with, Error, Scratch, SkinBlob, VectorProgram, VectorScratch, LAYOUT_HASH40,
+    LAYOUT_PATH, MAX_GROWTH, VANILLA_LEN_13_0_5,
 };
 use skyline::nn::ro::LookupSymbol;
 
@@ -45,6 +46,11 @@ static SKIN_OUTCOME: AtomicU32 = AtomicU32::new(0);
 
 static SKIN_BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sgpo-skins.bin"));
 static SKINS: OnceLock<Option<SkinBlob<'static>>> = OnceLock::new();
+/// What the skins' pixels are drawn from when the blob carries none (empty with a blob that has its own).
+static SKIN_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sgpo-skins.vec"));
+static PROGRAM: OnceLock<Option<VectorProgram<'static>>> = OnceLock::new();
+/// The drawing's work space, reserved once at boot; the callback takes it for the merge and puts it back.
+static DRAWING: AtomicPtr<VectorScratch> = AtomicPtr::new(core::ptr::null_mut());
 /// The skins' work space; the callback takes it for the merge and puts it back.
 static SCRATCH: AtomicPtr<Scratch> = AtomicPtr::new(core::ptr::null_mut());
 
@@ -70,6 +76,17 @@ pub(crate) fn install(version: &str) -> bool {
     match skins {
         Some(s) => {
             SCRATCH.store(Box::into_raw(Box::<Scratch>::default()), Ordering::Release);
+            if PROGRAM.get_or_init(|| VectorProgram::parse(SKIN_PROGRAM)).is_some() {
+                // SAFETY: all zero is a valid `VectorScratch`. It is reserved zeroed and never built on a
+                // stack: it is about 3 MiB.
+                let space = unsafe { std::alloc::alloc_zeroed(std::alloc::Layout::new::<VectorScratch>()) };
+                DRAWING.store(space.cast(), Ordering::Release);
+                trace(&format!(
+                    "layout merge: the skins' pixels are drawn at load from a program of {} B; work space {} B",
+                    SKIN_PROGRAM.len(),
+                    core::mem::size_of::<VectorScratch>()
+                ));
+            }
             trace(&format!(
                 "layout merge: textured skins embedded: {} panes, {} materials, {} textures, {} B of pixels, blob {} B",
                 s.pics,
@@ -139,13 +156,22 @@ extern "C" fn on_layout_load(hash: u64, out: *mut u8, capacity: usize, out_size:
     // SAFETY: ARCropolis's buffer of `capacity` bytes, the first `got` of them the base archive.
     let buffer = unsafe { core::slice::from_raw_parts_mut(out, capacity) };
     let scratch = SCRATCH.swap(core::ptr::null_mut(), Ordering::AcqRel);
-    // SAFETY: the pointer came from `Box::into_raw` at boot, and the swap gives this call sole use of it.
+    let drawing = DRAWING.swap(core::ptr::null_mut(), Ordering::AcqRel);
+    let program = PROGRAM.get().copied().flatten();
+    // SAFETY: the pointers came from `Box::into_raw` and `alloc_zeroed` at boot, and the swaps give this call
+    // sole use of them.
     let result = match (SKINS.get().copied().flatten(), unsafe { scratch.as_mut() }) {
-        (Some(skins), Some(work)) => merge_with(buffer, got, &skins, work),
+        (Some(skins), Some(work)) => match (program, unsafe { drawing.as_mut() }) {
+            (Some(program), Some(space)) if !skins.has_pixels() => merge_drawn(buffer, got, &skins, work, &program, space),
+            _ => merge_with(buffer, got, &skins, work),
+        },
         _ => merge_in_place(buffer, got),
     };
     if !scratch.is_null() {
         SCRATCH.store(scratch, Ordering::Release);
+    }
+    if !drawing.is_null() {
+        DRAWING.store(drawing, Ordering::Release);
     }
     match result {
         Ok(merged) => {

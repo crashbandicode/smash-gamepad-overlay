@@ -44,14 +44,24 @@ fn main() {
 /// The textured skins go into the plugin: the project's own (`assets/skins/sgpo-skins.bin`, built by
 /// `tools/crisp_skin.py`), or the blob `SGPO_SKIN_BLOB` names instead.
 fn embed_skin_blob(out_dir: &Path) {
-    let path = match env::var("SGPO_SKIN_BLOB") {
-        Ok(path) if !path.trim().is_empty() => PathBuf::from(path),
-        _ => PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| String::from(".")))
-            .join("assets/skins/sgpo-skins.bin"),
+    let skins = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| String::from("."))).join("assets/skins");
+    // The project's own skins carry no pixels: the plugin draws them from the program beside the blob. A blob
+    // named by `SGPO_SKIN_BLOB` brings its own pixels, and no program goes in with it.
+    let (path, program) = match env::var("SGPO_SKIN_BLOB") {
+        Ok(path) if !path.trim().is_empty() => (PathBuf::from(path), None),
+        _ => (skins.join("sgpo-skins-vec.bin"), Some(skins.join("sgpo-skins.vec"))),
     };
     println!("cargo:rerun-if-changed={}", path.display());
     let bytes = fs::read(&path).unwrap_or_else(|error| panic!("skin blob {}: {error}", path.display()));
     fs::write(out_dir.join("sgpo-skins.bin"), bytes).expect("failed to write the skin blob");
+    let drawn = match program {
+        Some(path) => {
+            println!("cargo:rerun-if-changed={}", path.display());
+            fs::read(&path).unwrap_or_else(|error| panic!("skin program {}: {error}", path.display()))
+        }
+        None => Vec::new(),
+    };
+    fs::write(out_dir.join("sgpo-skins.vec"), drawn).expect("failed to write the skin program");
 }
 
 fn git_change_number() -> u32 {

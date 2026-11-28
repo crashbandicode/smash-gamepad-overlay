@@ -51,7 +51,7 @@ UNIT = 64                 # steps per pixel
 THIN = 1 / 16             # outline thinning, output pixels
 SET = 48_000              # bytes of one set, inflated
 POOL = 400_000            # f32 values of drawing scratch in the plugin
-ARENA = 640_000           # bytes of 8-bit layers per set
+ARENA = 1_000_000         # bytes of a set's 8-bit layers and of its pad's pixels, kept beside them
 ATLAS = 520_000           # bytes of one linear atlas
 KIND = {'static': 0, 'button': 1, 'stick': 2}
 ROLE = {'static': 0, 'released': 1, 'mid': 2, 'pressed': 3, 'stick': 4}
@@ -253,6 +253,7 @@ def set_bytes(spec, set_name, height):
     (width, rows), places = cs.pack(sizes)
     # Composing a pane: four planes for the pad's, and what is wanted and what is below for a pressed sprite.
     pool = max(pool, max((4 if role == 'static' else 8) * w * h for (_, _, role, _), (w, h) in zip(entries, sizes)))
+    arena += 4 * max(w * h for (_, _, role, _), (w, h) in zip(entries, sizes) if role == 'static')
     if arena > ARENA or width * rows * 4 > ATLAS or pool > POOL:
         raise SystemExit(f"{spec['skin']} {set_name} {height}: over the plugin's scratch (layers {arena} of "
                          f'{ARENA} B, atlas {width * rows * 4} of {ATLAS} B, floats {pool} of {POOL})')
