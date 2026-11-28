@@ -19,8 +19,9 @@ no patched layout file is needed. Since v0.5.0 those skins are sharp.
 
 ### The same gamepad, sharp (v0.5.0)
 
-The pad is the same art in the same place at the same size, with clean edges
-and readable letters. Up to v0.4.0 the pad was a 1280 x 968 texture that the
+The pad is redrawn from the same art, in the same place at the same size, with
+its edges on whole pixels and readable letters. It keeps the pad's layout, not
+every original pixel. Up to v0.4.0 the pad was a 1280 x 968 texture that the
 game drew 4.3 times smaller (6.5 times in handheld), which broke up its edges
 and the button letters. Now the art is kept as vector shapes, fitted to the
 pixel grid of each size it is drawn at (1080p docked, 720p handheld), and
@@ -97,8 +98,8 @@ smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for
 
 | Change | Guide |
 | --- | --- |
-| Both controller skins are sharp: clean edges and readable A, B, X and Y. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
-| A GameCube trigger shows a light, a half and a full press. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
+| Redrawn pad edges snap to whole pixels; A, B, X and Y use full-strength strokes. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
+| A GameCube trigger brightens with your squeeze; only its size changes in three steps. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
 | The overlay uses no heap memory inside the game's hooks. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#hooks-use-no-heap) |
 | The overlay's log goes only to `sd:/smash-gamepad-overlay.log`. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#hooks-use-no-heap) |
 
@@ -128,7 +129,7 @@ Larger, with a resized-art attempt that was never released and the game's own HU
 ## Known limits
 
 - Waiting-room practice uses a different HUD and shows no overlay. [Guide](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/NRO-ONLY-DESIGN.md)
-- A GameCube trigger grows in three steps between a light and a full press, not smoothly. [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size)
+- The drawings preserve the pad layout, not every original pixel. The Switch skin omits a faint shoulder glow and dark edge fringe; the GameCube skin approximates the shading. [Compare the pictures](docs/media/v050-three-way-gamecube-docked.png)
 
 [Earlier releases](CHANGELOG.md)
 

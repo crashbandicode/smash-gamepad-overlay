@@ -28,8 +28,8 @@ smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for
 
 | Change | Guide |
 | --- | --- |
-| Both controller skins are sharp: clean edges and readable A, B, X and Y. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
-| A GameCube trigger shows a light, a half and a full press. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
+| Redrawn pad edges snap to whole pixels; A, B, X and Y use full-strength strokes. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
+| A GameCube trigger brightens with your squeeze; only its size changes in three steps. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size) |
 | The overlay uses no heap memory inside the game's hooks. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#hooks-use-no-heap) |
 | The overlay's log goes only to `sd:/smash-gamepad-overlay.log`. | [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#hooks-use-no-heap) |
 
@@ -59,7 +59,7 @@ Larger, with a resized-art attempt that was never released and the game's own HU
 ### Known limits
 
 - Waiting-room practice uses a different HUD and shows no overlay. [Guide](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/NRO-ONLY-DESIGN.md)
-- A GameCube trigger grows in three steps between a light and a full press, not smoothly. [Details](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/src/tag/v0.5.0/docs/TECHNICAL.md#textured-skins-drawn-at-their-own-size)
+- The drawings preserve the pad layout, not every original pixel. The Switch skin omits a faint shoulder glow and dark edge fringe; the GameCube skin approximates the shading. [Compare the pictures](docs/media/v050-three-way-gamecube-docked.png)
 
 ## v0.4.0
 
