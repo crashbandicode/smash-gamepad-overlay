@@ -4,7 +4,10 @@
 // the pixels it is drawn at, so every pane edge is a whole output pixel: 1 unit docked, 1.5 handheld.
 
 use crate::input::ControlId;
-use crate::skin::{crisp_button, crisp_pressed, crisp_released, crisp_static, crisp_stick, SkinElement};
+use crate::skin::{
+    crisp_button, crisp_pressed, crisp_released, crisp_static, crisp_stick, crisp_travel,
+    crisp_travel_released, SkinElement,
+};
 
 #[rustfmt::skip]
 pub(crate) const SWITCH_PRO_1080: [SkinElement; 26] = [
@@ -67,7 +70,7 @@ pub(crate) const SWITCH_PRO_720: [SkinElement; 26] = [
 ];
 
 #[rustfmt::skip]
-pub(crate) const GAMECUBE_1080: [SkinElement; 27] = [
+pub(crate) const GAMECUBE_1080: [SkinElement; 29] = [
     crisp_static(ControlId::SkinBackground, b"sgpo_g10_background\0", 0.0, 0.0, 304.0, 108.0),
     crisp_released(ControlId::A, b"sgpo_g10_a_u\0", 97.5, -13.0, 43.0, 42.0, 70),
     crisp_pressed(ControlId::A, b"sgpo_g10_a\0", 97.5, -13.0, 45.0, 44.0, 70),
@@ -81,10 +84,12 @@ pub(crate) const GAMECUBE_1080: [SkinElement; 27] = [
     crisp_pressed(ControlId::ZR, b"sgpo_g10_zr\0", 129.0, 31.5, 34.0, 29.0, 70),
     crisp_released(ControlId::Plus, b"sgpo_g10_plus_u\0", 32.5, 29.5, 23.0, 23.0, 70),
     crisp_pressed(ControlId::Plus, b"sgpo_g10_plus\0", 32.0, 29.0, 24.0, 24.0, 70),
-    crisp_released(ControlId::GcRTrigger, b"sgpo_g10_gc_r_trigger_u\0", -36.5, 36.5, 73.0, 17.0, 70),
-    crisp_pressed(ControlId::GcRTrigger, b"sgpo_g10_gc_r_trigger\0", -36.5, 36.5, 77.0, 17.0, 70),
-    crisp_released(ControlId::GcLTrigger, b"sgpo_g10_gc_l_trigger_u\0", -111.0, 36.5, 74.0, 17.0, 70),
-    crisp_pressed(ControlId::GcLTrigger, b"sgpo_g10_gc_l_trigger\0", -110.5, 36.5, 77.0, 17.0, 70),
+    crisp_travel_released(ControlId::GcRTrigger, b"sgpo_g10_gc_r_trigger_u\0", (-36.5, 36.5), (73.0, 17.0), 70, 0.25),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_g10_gc_r_trigger_m\0", (-36.5, 36.5), (75.0, 17.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_g10_gc_r_trigger\0", (-36.5, 36.5), (77.0, 17.0), 70, (0.75, 2.0)),
+    crisp_travel_released(ControlId::GcLTrigger, b"sgpo_g10_gc_l_trigger_u\0", (-111.0, 36.5), (74.0, 17.0), 70, 0.25),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_g10_gc_l_trigger_m\0", (-111.0, 36.5), (76.0, 17.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_g10_gc_l_trigger\0", (-110.5, 36.5), (77.0, 17.0), 70, (0.75, 2.0)),
     crisp_released(ControlId::DpadUp, b"sgpo_g10_dpad_up_u\0", 21.0, -3.0, 16.0, 20.0, 70),
     crisp_pressed(ControlId::DpadUp, b"sgpo_g10_dpad_up\0", 20.5, -2.5, 17.0, 21.0, 70),
     crisp_released(ControlId::DpadDown, b"sgpo_g10_dpad_down_u\0", 21.0, -27.0, 16.0, 20.0, 70),
@@ -98,7 +103,7 @@ pub(crate) const GAMECUBE_1080: [SkinElement; 27] = [
 ];
 
 #[rustfmt::skip]
-pub(crate) const GAMECUBE_720: [SkinElement; 27] = [
+pub(crate) const GAMECUBE_720: [SkinElement; 29] = [
     crisp_static(ControlId::SkinBackground, b"sgpo_g72_background\0", 0.0, 0.0, 306.0, 108.0),
     crisp_released(ControlId::A, b"sgpo_g72_a_u\0", 97.5, -12.75, 45.0, 43.5, 70),
     crisp_pressed(ControlId::A, b"sgpo_g72_a\0", 97.5, -12.75, 45.0, 46.5, 70),
@@ -112,10 +117,12 @@ pub(crate) const GAMECUBE_720: [SkinElement; 27] = [
     crisp_pressed(ControlId::ZR, b"sgpo_g72_zr\0", 129.0, 31.5, 36.0, 30.0, 70),
     crisp_released(ControlId::Plus, b"sgpo_g72_plus_u\0", 32.25, 29.25, 25.5, 25.5, 70),
     crisp_pressed(ControlId::Plus, b"sgpo_g72_plus\0", 32.25, 29.25, 25.5, 25.5, 70),
-    crisp_released(ControlId::GcRTrigger, b"sgpo_g72_gc_r_trigger_u\0", -36.0, 36.0, 75.0, 18.0, 70),
-    crisp_pressed(ControlId::GcRTrigger, b"sgpo_g72_gc_r_trigger\0", -36.75, 36.0, 79.5, 18.0, 70),
-    crisp_released(ControlId::GcLTrigger, b"sgpo_g72_gc_l_trigger_u\0", -111.0, 36.0, 75.0, 18.0, 70),
-    crisp_pressed(ControlId::GcLTrigger, b"sgpo_g72_gc_l_trigger\0", -110.25, 36.0, 79.5, 18.0, 70),
+    crisp_travel_released(ControlId::GcRTrigger, b"sgpo_g72_gc_r_trigger_u\0", (-36.0, 36.0), (75.0, 18.0), 70, 0.25),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_g72_gc_r_trigger_m\0", (-36.75, 36.0), (76.5, 18.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_g72_gc_r_trigger\0", (-36.75, 36.0), (79.5, 18.0), 70, (0.75, 2.0)),
+    crisp_travel_released(ControlId::GcLTrigger, b"sgpo_g72_gc_l_trigger_u\0", (-111.0, 36.0), (75.0, 18.0), 70, 0.25),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_g72_gc_l_trigger_m\0", (-111.0, 36.0), (78.0, 18.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_g72_gc_l_trigger\0", (-110.25, 36.0), (79.5, 18.0), 70, (0.75, 2.0)),
     crisp_released(ControlId::DpadUp, b"sgpo_g72_dpad_up_u\0", 21.0, -3.0, 18.0, 21.0, 70),
     crisp_pressed(ControlId::DpadUp, b"sgpo_g72_dpad_up\0", 21.0, -2.25, 18.0, 22.5, 70),
     crisp_released(ControlId::DpadDown, b"sgpo_g72_dpad_down_u\0", 21.0, -27.0, 18.0, 21.0, 70),
@@ -189,7 +196,7 @@ pub(crate) const SWITCH_PRO_COMPACT_720: [SkinElement; 26] = [
 ];
 
 #[rustfmt::skip]
-pub(crate) const GAMECUBE_COMPACT_1080: [SkinElement; 27] = [
+pub(crate) const GAMECUBE_COMPACT_1080: [SkinElement; 29] = [
     crisp_static(ControlId::SkinBackground, b"sgpo_s10_background\0", 0.0, 0.0, 276.0, 98.0),
     crisp_released(ControlId::A, b"sgpo_s10_a_u\0", 88.5, -11.5, 39.0, 39.0, 70),
     crisp_pressed(ControlId::A, b"sgpo_s10_a\0", 88.5, -11.5, 41.0, 41.0, 70),
@@ -203,10 +210,12 @@ pub(crate) const GAMECUBE_COMPACT_1080: [SkinElement; 27] = [
     crisp_pressed(ControlId::ZR, b"sgpo_s10_zr\0", 117.5, 28.5, 31.0, 27.0, 70),
     crisp_released(ControlId::Plus, b"sgpo_s10_plus_u\0", 29.5, 26.5, 21.0, 21.0, 70),
     crisp_pressed(ControlId::Plus, b"sgpo_s10_plus\0", 29.0, 26.5, 22.0, 21.0, 70),
-    crisp_released(ControlId::GcRTrigger, b"sgpo_s10_gc_r_trigger_u\0", -33.5, 33.5, 67.0, 15.0, 70),
-    crisp_pressed(ControlId::GcRTrigger, b"sgpo_s10_gc_r_trigger\0", -33.0, 33.0, 70.0, 16.0, 70),
-    crisp_released(ControlId::GcLTrigger, b"sgpo_s10_gc_l_trigger_u\0", -100.5, 33.5, 67.0, 15.0, 70),
-    crisp_pressed(ControlId::GcLTrigger, b"sgpo_s10_gc_l_trigger\0", -100.5, 33.0, 71.0, 16.0, 70),
+    crisp_travel_released(ControlId::GcRTrigger, b"sgpo_s10_gc_r_trigger_u\0", (-33.5, 33.5), (67.0, 15.0), 70, 0.25),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_s10_gc_r_trigger_m\0", (-33.5, 33.0), (69.0, 16.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_s10_gc_r_trigger\0", (-33.0, 33.0), (70.0, 16.0), 70, (0.75, 2.0)),
+    crisp_travel_released(ControlId::GcLTrigger, b"sgpo_s10_gc_l_trigger_u\0", (-100.5, 33.5), (67.0, 15.0), 70, 0.25),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_s10_gc_l_trigger_m\0", (-100.5, 33.0), (69.0, 16.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_s10_gc_l_trigger\0", (-100.5, 33.0), (71.0, 16.0), 70, (0.75, 2.0)),
     crisp_released(ControlId::DpadUp, b"sgpo_s10_dpad_up_u\0", 18.5, -2.5, 15.0, 19.0, 70),
     crisp_pressed(ControlId::DpadUp, b"sgpo_s10_dpad_up\0", 18.5, -2.5, 15.0, 19.0, 70),
     crisp_released(ControlId::DpadDown, b"sgpo_s10_dpad_down_u\0", 18.5, -24.5, 15.0, 19.0, 70),
@@ -220,7 +229,7 @@ pub(crate) const GAMECUBE_COMPACT_1080: [SkinElement; 27] = [
 ];
 
 #[rustfmt::skip]
-pub(crate) const GAMECUBE_COMPACT_720: [SkinElement; 27] = [
+pub(crate) const GAMECUBE_COMPACT_720: [SkinElement; 29] = [
     crisp_static(ControlId::SkinBackground, b"sgpo_s72_background\0", 0.0, 0.0, 279.0, 99.0),
     crisp_released(ControlId::A, b"sgpo_s72_a_u\0", 89.25, -11.25, 40.5, 40.5, 70),
     crisp_pressed(ControlId::A, b"sgpo_s72_a\0", 88.5, -12.0, 42.0, 42.0, 70),
@@ -234,10 +243,12 @@ pub(crate) const GAMECUBE_COMPACT_720: [SkinElement; 27] = [
     crisp_pressed(ControlId::ZR, b"sgpo_s72_zr\0", 117.0, 28.5, 33.0, 27.0, 70),
     crisp_released(ControlId::Plus, b"sgpo_s72_plus_u\0", 29.25, 26.25, 22.5, 22.5, 70),
     crisp_pressed(ControlId::Plus, b"sgpo_s72_plus\0", 29.25, 26.25, 22.5, 22.5, 70),
-    crisp_released(ControlId::GcRTrigger, b"sgpo_s72_gc_r_trigger_u\0", -33.0, 33.75, 69.0, 16.5, 70),
-    crisp_pressed(ControlId::GcRTrigger, b"sgpo_s72_gc_r_trigger\0", -33.0, 33.0, 72.0, 18.0, 70),
-    crisp_released(ControlId::GcLTrigger, b"sgpo_s72_gc_l_trigger_u\0", -100.5, 33.75, 69.0, 16.5, 70),
-    crisp_pressed(ControlId::GcLTrigger, b"sgpo_s72_gc_l_trigger\0", -100.5, 33.0, 72.0, 18.0, 70),
+    crisp_travel_released(ControlId::GcRTrigger, b"sgpo_s72_gc_r_trigger_u\0", (-33.0, 33.75), (69.0, 16.5), 70, 0.25),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_s72_gc_r_trigger_m\0", (-33.75, 33.0), (70.5, 18.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcRTrigger, b"sgpo_s72_gc_r_trigger\0", (-33.0, 33.0), (72.0, 18.0), 70, (0.75, 2.0)),
+    crisp_travel_released(ControlId::GcLTrigger, b"sgpo_s72_gc_l_trigger_u\0", (-100.5, 33.75), (69.0, 16.5), 70, 0.25),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_s72_gc_l_trigger_m\0", (-101.25, 33.0), (70.5, 18.0), 70, (0.25, 0.75)),
+    crisp_travel(ControlId::GcLTrigger, b"sgpo_s72_gc_l_trigger\0", (-100.5, 33.0), (72.0, 18.0), 70, (0.75, 2.0)),
     crisp_released(ControlId::DpadUp, b"sgpo_s72_dpad_up_u\0", 18.75, -2.25, 16.5, 19.5, 70),
     crisp_pressed(ControlId::DpadUp, b"sgpo_s72_dpad_up\0", 18.75, -3.0, 16.5, 21.0, 70),
     crisp_released(ControlId::DpadDown, b"sgpo_s72_dpad_down_u\0", 18.75, -24.75, 16.5, 19.5, 70),

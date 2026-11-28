@@ -19,7 +19,7 @@ import crisp_skin  # noqa: E402
 import skin_scale_check  # noqa: E402
 
 SKINS = ROOT / 'assets' / 'skins'
-PANES = 4 * (26 + 27)
+PANES = 4 * (26 + 29)
 
 
 def blob_panes():
@@ -90,14 +90,15 @@ class CrispSkin(unittest.TestCase):
             for _, name, _, _ in entries:
                 self.assertLessEqual(len(spec['sets'][set_name]['prefix'][str(height)] + name), 23, name)
 
-    def test_a_split_button_has_a_released_and_a_pressed_pane_and_the_others_one(self):
+    def test_a_split_button_has_a_released_and_a_pressed_pane_an_analog_one_a_middle_too(self):
         for spec, set_name, height in crisp_skin.sets():
             roles = {}
             for control, _, role, _ in crisp_skin.geometry(spec, set_name, height):
                 roles.setdefault(control['pane'], []).append(role)
             for control in spec['controls']:
                 want = {'static': ['static'], 'stick': ['stick'],
-                        'button': ['released', 'pressed'] if control.get('split') else ['pressed']}[control['kind']]
+                        'button': ['released', 'mid', 'pressed'] if control.get('analog') else
+                        ['released', 'pressed'] if control.get('split') else ['pressed']}[control['kind']]
                 self.assertEqual(roles[control['pane']], want, control['pane'])
 
     def test_generated_files_are_current(self):

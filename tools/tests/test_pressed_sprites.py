@@ -42,7 +42,7 @@ class PressedSprites(unittest.TestCase):
                     # A button's own released sprite is hidden while it is pressed: it joins the picture only
                     # for the buttons after it.
                     own = cs.from_image(sprite(name), box)
-                elif role == 'pressed':
+                elif role in ('mid', 'pressed'):
                     under = cs.to_image(cs.crop(below, box))
                     image = sprite(name)
                     for y in range(image.height):
@@ -51,7 +51,7 @@ class PressedSprites(unittest.TestCase):
                             u = under.getpixel((x, y))
                             if a == 255 and u[3] == 255 and max(abs(r - u[0]), abs(g - u[1]), abs(b - u[2])) <= 1:
                                 repeats.append((name, x, y))
-                    if own is not None:
+                    if own is not None and role == 'pressed':
                         cs.over(below, own, spec['released_alpha'] / 255)
                         own = None
             self.assertEqual(repeats[:6], [], f'{stem}: {len(repeats)} solid sprite pixels repeat what is under them')

@@ -13,6 +13,23 @@
 /// Layout units between grid lines the skin root's global position snaps to: 3 pixels at 1080p, 2 at 720p.
 pub const GRID: f32 = 3.0;
 
+/// Whether an element is shown: by its released or its pressed visibility, and while pressed only with the
+/// control's travel inside `window` (from, below). An analog trigger has one sprite per part of its travel;
+/// every other element's window holds every travel.
+pub fn travel_visible(
+    window: (f32, f32),
+    pressed: bool,
+    travel: f32,
+    released_visible: bool,
+    pressed_visible: bool,
+) -> bool {
+    if pressed {
+        pressed_visible && travel >= window.0 && travel < window.1
+    } else {
+        released_visible
+    }
+}
+
 /// The height the game renders its HUD at.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Output {
@@ -115,6 +132,41 @@ pub fn snap_offset(offset: f32, output: Output) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The three sprites of an analog trigger, as `tools/crisp_skin.py` writes them: (window, released
+    /// visibility, pressed visibility) of the released, the middle and the pressed sprite.
+    const TRIGGER: [((f32, f32), bool, bool); 3] = [
+        ((0.0, 0.25), true, true),
+        ((0.25, 0.75), false, true),
+        ((0.75, 2.0), false, true),
+    ];
+
+    #[test]
+    fn a_trigger_shows_exactly_one_of_its_sprites_at_every_travel() {
+        let shown = |pressed: bool, travel: f32| TRIGGER.map(|(w, r, p)| travel_visible(w, pressed, travel, r, p));
+        assert_eq!(shown(false, 0.0), [true, false, false]);
+        assert_eq!(shown(false, 0.09), [true, false, false]);
+        for count in 3201..=32767u32 {
+            let travel = count as f32 / 32767.0;
+            let want = if travel < 0.25 {
+                [true, false, false]
+            } else if travel < 0.75 {
+                [false, true, false]
+            } else {
+                [false, false, true]
+            };
+            assert_eq!(shown(true, travel), want, "count {count}");
+        }
+    }
+
+    #[test]
+    fn an_element_without_a_window_follows_its_visibilities_only() {
+        for travel in [0.0, 0.5, 1.0] {
+            assert!(travel_visible((0.0, 2.0), true, travel, false, true));
+            assert!(!travel_visible((0.0, 2.0), true, travel, true, false));
+            assert!(travel_visible((0.0, 2.0), false, travel, true, false));
+        }
+    }
 
     fn on_grid(value: f32) -> bool {
         (value - snap(value, GRID)).abs() < 1e-3

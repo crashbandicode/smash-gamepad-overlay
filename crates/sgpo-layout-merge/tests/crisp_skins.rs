@@ -100,7 +100,7 @@ fn a_v1_blob_is_refused() {
 fn the_committed_blob_parses() {
     let parsed = SkinBlob::parse(BLOB).expect("assets/skins/sgpo-skins.bin");
     assert_eq!((parsed.mats, parsed.textures), (8, 8));
-    assert_eq!(parsed.pics, 212);
+    assert_eq!(parsed.pics, 220);
     for (k, want) in [b"tex_sgpo_p10", b"tex_sgpo_p72", b"tex_sgpo_g10", b"tex_sgpo_g72", b"tex_sgpo_c10", b"tex_sgpo_c72", b"tex_sgpo_s10", b"tex_sgpo_s72"].iter().enumerate() {
         assert_eq!(parsed.name(k), &want[..]);
     }
@@ -235,11 +235,11 @@ fn stock_plus_the_crisp_blob_adds_every_pane_and_texture() {
             let set = match k {
                 0..26 => "p10",
                 26..52 => "p72",
-                52..79 => "g10",
-                79..106 => "g72",
-                106..132 => "c10",
-                132..158 => "c72",
-                158..185 => "s10",
+                52..81 => "g10",
+                81..110 => "g72",
+                110..136 => "c10",
+                136..162 => "c72",
+                162..191 => "s10",
                 _ => "s72",
             };
             assert_eq!(table_name(flyt, b"mat1", *material as usize), format!("mat_sgpo_{set}"), "{layout}: {name}");

@@ -93,8 +93,21 @@ LETTERS_FULL_STRENGTH = True
 VECTOR_MARGIN = 1    # pixels a vector skin's pane grows on every side: a fitted shape may sit half a pixel out
 
 
+# An analog trigger (`"analog": true`) is drawn at a size that grows with its travel, and a sprite is one size.
+# It has three: the released one up to the first travel below, a middle one (pane `<name>_m`, halfway between
+# the released and the pressed size) up to the second, and the pressed one from there.
+TRAVEL = (0.25, 0.75)
+
+
+def mid_scale(spec):
+    return (1 + spec['pressed_scale']) / 2
+
+
 def load_skin(name):
     spec = json.loads((SKINS / f'{name}.json').read_text())
+    for control in spec['controls']:
+        if control.get('analog') and not control.get('split'):
+            raise SystemExit(f"{name}: analog control {control['pane']} must be split")
     vector = SKINS / f'{name}.vec.json'
     spec['vector'] = json.loads(vector.read_text())['pictures'] if vector.exists() else None
     for group in spec['sets'].values():
@@ -130,7 +143,7 @@ def bounds(*rects):
 def geometry(spec, set_name, height):
     """Every pane of the set, in draw order: (control, pane name, role, rectangle in whole output pixels from the
     skin's origin). No image is needed. Roles: `static` (the background), `released` (a split button's released
-    look, pane `<name>_u`), `pressed` and `stick`."""
+    look, pane `<name>_u`), `mid` (an analog trigger half pressed, pane `<name>_m`), `pressed` and `stick`."""
     k = pixels_per_unit(spec, set_name, height)
     baked = [c for c in spec['controls'] if c['kind'] == 'button' and not c.get('split')]
     out = []
@@ -141,6 +154,8 @@ def geometry(spec, set_name, height):
         elif control['kind'] == 'button':
             if control.get('split'):
                 out.append((control, name + '_u', 'released', bounds(rect(control, k))))
+            if control.get('analog'):
+                out.append((control, name + '_m', 'mid', bounds(rect(control, k), rect(control, k, mid_scale(spec)))))
             out.append((control, name, 'pressed', bounds(rect(control, k), rect(control, k, spec['pressed_scale']))))
         else:
             out.append((control, name, 'stick', bounds(rect(control, k))))
@@ -272,10 +287,10 @@ class Scene:
             self.layers[key] = self.source[control['image']].resample(where, bounds(where))
         return self.layers[key]
 
-    def look(self, box, pressed=None, sticks=False, only=None):
+    def look(self, box, pressed=None, sticks=False, only=None, scale=None):
         """What v0.4.0 drew in `box`: the pad, then each button in table order (released: its image at
-        `released_alpha`; `pressed`: at full opacity and `pressed_scale`), then the stick caps if asked for.
-        `only`, when given, tells which buttons to draw."""
+        `released_alpha`; `pressed`: at full opacity and `pressed_scale`, or `scale` when given), then the stick
+        caps if asked for. `only`, when given, tells which buttons to draw."""
         out = blank(box)
         released = self.spec['released_alpha'] / 255
         for control in self.spec['controls']:
@@ -285,7 +300,7 @@ class Scene:
                 if only is not None and not only(control):
                     continue
                 if control['pane'] == pressed:
-                    over(out, self.layer(control, self.spec['pressed_scale']))
+                    over(out, self.layer(control, scale or self.spec['pressed_scale']))
                 else:
                     over(out, self.layer(control), released)
             elif sticks:
@@ -297,7 +312,8 @@ class Scene:
 
         The background holds the released look of every button that is not split. A pressed sprite is solved
         against what is under it when it is drawn (the background and the released sprites of the split buttons
-        before it) so that the result is v0.4.0's picture with that button pressed."""
+        before it) so that the result is v0.4.0's picture with that button pressed. An analog trigger's middle
+        sprite is solved the same way, for the trigger at its middle size."""
         order = [control['pane'] for control in self.spec['controls']]
         released = self.spec['released_alpha'] / 255
         out, under = [], None
@@ -314,7 +330,7 @@ class Scene:
                 for other in earlier:
                     over(below, from_image(to_image(crop(self.layer(other), bounds(rect(other, self.k)))),
                                            bounds(rect(other, self.k))), released)
-                want = self.look(box, pressed=control['pane'],
+                want = self.look(box, pressed=control['pane'], scale=mid_scale(self.spec) if role == 'mid' else None,
                                  only=lambda c: not c.get('split') or order.index(c['pane']) <= here)
                 image = to_image(solve(below, want))
             out.append((name, image))
@@ -604,7 +620,10 @@ def rust_table(atlases):
         '// the pixels it is drawn at, so every pane edge is a whole output pixel: 1 unit docked, 1.5 handheld.',
         '',
         'use crate::input::ControlId;',
-        'use crate::skin::{crisp_button, crisp_pressed, crisp_released, crisp_static, crisp_stick, SkinElement};',
+        'use crate::skin::{',
+        '    crisp_button, crisp_pressed, crisp_released, crisp_static, crisp_stick, crisp_travel,',
+        '    crisp_travel_released, SkinElement,',
+        '};',
     ]
     for spec, set_name, height, _, _ in atlases:
         group = spec['sets'][set_name]
@@ -613,6 +632,16 @@ def rust_table(atlases):
         lines += ['', '#[rustfmt::skip]',
                   f"pub(crate) const {group['table']}_{height}: [SkinElement; {len(rows)}] = ["]
         for control, name, role, (cx, cy), (w, h), move in rows:
+            if control.get('analog'):
+                # One element per part of the trigger's travel.
+                ident = f"ControlId::{control['control']}, b\"{prefix}{name}\\0\""
+                where = f"({number(cx)}, {number(cy)}), ({number(w)}, {number(h)}), {spec['released_alpha']}"
+                if role == 'released':
+                    lines.append(f'    crisp_travel_released({ident}, {where}, {number(TRAVEL[0])}),')
+                else:
+                    low, high = TRAVEL if role == 'mid' else (TRAVEL[1], 2.0)
+                    lines.append(f'    crisp_travel({ident}, {where}, ({number(low)}, {number(high)})),')
+                continue
             builder = BUILDERS[role] if role != 'pressed' or not control.get('split') else 'crisp_pressed'
             head = f"{builder}(ControlId::{control['control']}, b\"{prefix}{name}\\0\""
             place = f'{number(cx)}, {number(cy)}, {number(w)}, {number(h)}'

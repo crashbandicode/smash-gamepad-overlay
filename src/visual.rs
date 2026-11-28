@@ -1,7 +1,7 @@
 //! Pane writes shared by the HUD cache: skin root placement, per-control updates and hiding.
 
 use sgpo_ui_cache_metadata::crisp::{
-    crisp_root, matrix34_from_nnsdk, snap_offset, Frame, Output, RootTransform,
+    crisp_root, matrix34_from_nnsdk, snap_offset, travel_visible, Frame, Output, RootTransform,
 };
 use sgpo_ui_cache_metadata::placement::Placement;
 use skyline::nn::ui2d::{Pane, PaneFlag};
@@ -110,11 +110,13 @@ pub(crate) unsafe fn update_visual_skin_pane(
     snap: Option<Output>,
 ) {
     let value = state.control_value(element.control_id);
-    let visible = if value.pressed {
-        element.pressed_visible
-    } else {
-        element.released_visible
-    };
+    let visible = travel_visible(
+        element.travel,
+        value.pressed,
+        value.analog,
+        element.released_visible,
+        element.pressed_visible,
+    );
     let alpha = if value.pressed {
         interpolate_alpha(element.released_alpha, element.pressed_alpha, value.analog)
     } else {

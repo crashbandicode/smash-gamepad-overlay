@@ -43,6 +43,9 @@ pub(crate) struct SkinElement {
     pub released_visible: bool,
     pub pressed_visible: bool,
     pub stick_movement: Option<StickMovementRange>,
+    /// While pressed, the element shows only with the control's travel in this range (from, below). Every
+    /// travel is inside the default; an analog trigger's sprites share its travel between them.
+    pub travel: (f32, f32),
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -657,6 +660,7 @@ const BLANK_ELEMENT: SkinElement = SkinElement {
     released_visible: true,
     pressed_visible: true,
     stick_movement: None,
+    travel: (0.0, 2.0),
 };
 
 const fn minimal_button(
@@ -821,6 +825,39 @@ pub(crate) const fn crisp_pressed(
         released_alpha: alpha,
         released_visible: false,
         ..BLANK_ELEMENT
+    }
+}
+
+/// One of an analog trigger's pressed sprites: shown while the trigger is pressed with its travel inside
+/// `travel` (from, below). Its opacity rises from the released one with the travel, as in v0.4.0.
+pub(crate) const fn crisp_travel(
+    control_id: ControlId,
+    pane_name: &'static [u8],
+    centre: (f32, f32),
+    size: (f32, f32),
+    alpha: u8,
+    travel: (f32, f32),
+) -> SkinElement {
+    SkinElement {
+        travel,
+        ..crisp_pressed(control_id, pane_name, centre.0, centre.1, size.0, size.1, alpha)
+    }
+}
+
+/// An analog trigger's released sprite: shown while released at the released opacity, and while pressed up
+/// to travel `below`, its opacity rising with the travel.
+pub(crate) const fn crisp_travel_released(
+    control_id: ControlId,
+    pane_name: &'static [u8],
+    centre: (f32, f32),
+    size: (f32, f32),
+    alpha: u8,
+    below: f32,
+) -> SkinElement {
+    SkinElement {
+        released_alpha: alpha,
+        travel: (0.0, below),
+        ..crisp_static(control_id, pane_name, centre.0, centre.1, size.0, size.1)
     }
 }
 
