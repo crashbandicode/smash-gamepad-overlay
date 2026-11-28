@@ -34,11 +34,12 @@ def blob_panes():
 class CrispSkin(unittest.TestCase):
     def test_five_to_eight_player_pads_have_their_own_native_pixels_at_scale_one(self):
         rows, _ = skin_scale_check.check(ROOT, crisp_skin.BLOB.read_bytes())
-        # The Switch-style pad is drawn from vectors: its pane carries a clear margin of one pixel a side.
+        # Both pads are drawn from vectors: a pane carries a clear margin of one pixel a side.
         margin = 2 * crisp_skin.VECTOR_MARGIN
         for skin, sizes in (('switch_pro_alt_builtin', {1080: [270 + margin, 296 + margin],
                                                         720: [180 + margin, 198 + margin]}),
-                            ('gamecube_tron_builtin', {1080: [274, 302], 720: [184, 202]})):
+                            ('gamecube_tron_builtin', {1080: [274 + margin, 302 + margin],
+                                                       720: [184 + margin, 202 + margin]})):
             for height, expected in sizes.items():
                 backgrounds = [r for r in rows if r[0].endswith('_background') and r[1].startswith(skin) and r[2] == height]
                 drawn = []

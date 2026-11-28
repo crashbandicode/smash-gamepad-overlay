@@ -296,6 +296,7 @@ class VectorPicture:
         self.shapes = traced['shapes']
         self.fit = fit
         self.traced = traced
+        self.art = False        # True: mix in sRGB values (the art's own smoothing), for the full-size proof
 
     def loops_of(self, index, shape, where, plan):
         sx = (where[2] - where[0]) / self.size[0]
@@ -353,26 +354,84 @@ class VectorPicture:
     def sprite(self, where, box):
         """The picture laid over `where`, as the straight-alpha RGBA8 pixels of `box`: the texture.
 
-        Shapes are mixed by coverage in linear light, which is what a picture shrunk to this size shows."""
+        Shapes are mixed by coverage in linear light, which is what a picture shrunk to this size shows (or in
+        the stored sRGB values when `art` is set). A shape's own colour is its base, which may drift evenly
+        with position (`ramp`), then each band [dx, dy, colour] of its `shade` in turn over the share of the
+        pixel that the shape's region moved by (dx, dy) picture pixels leaves uncovered."""
         width, height = box[2] - box[0], box[3] - box[1]
         count = width * height
         r, g, b, a = ([0.0] * count for _ in range(4))
         plan = self.fit.plan(self.traced, where) if self.fit else ({}, [])
+        sx = (where[2] - where[0]) / self.size[0]
+        sy = (where[3] - where[1]) / self.size[1]
+        tone = (lambda v: v / 255) if self.art else (lambda v: cs.TO_LINEAR[v])
+        placed = {}
+
+        def loops_at(index):
+            if index not in placed:
+                placed[index] = [[(x - box[0], y - box[1]) for x, y in loop]
+                                 for loop in self.loops_of(index, self.shapes[index], where, plan)]
+            return placed[index]
+
         for index, shape in enumerate(self.shapes):
             self.weight = 1.0
-            loops = [[(x - box[0], y - box[1]) for x, y in loop] for loop in self.loops_of(index, shape, where, plan)]
+            loops = loops_at(index)
+            weight = self.weight
             cover = coverage(loops, width, height)
-            colour = [cs.TO_LINEAR[v] for v in shape['colour']]
-            opacity = shape.get('alpha', 255) / 255 * self.weight
+            base = [tone(v) for v in shape['colour']]
+            opacity = shape.get('alpha', 255) / 255 * weight
+            ramp = shape.get('ramp')
+
+            def colour_at(i, colour, flat):
+                """`colour` at pixel i: with the shape's drift when it has one."""
+                if not ramp:
+                    return list(flat)
+                x = (i % width + 0.5 + box[0] - where[0]) / sx - ramp['at'][0]
+                y = (i // width + 0.5 + box[1] - where[1]) / sy - ramp['at'][1]
+                return [tone(max(0, min(255, round(colour[k] + ramp['per_px'][k][0] * x + ramp['per_px'][k][1] * y))))
+                        for k in range(3)]
+
+            own = None
+            if shape.get('shade') or ramp:
+                own = {i: colour_at(i, shape['colour'], base) for i, c in enumerate(cover) if c > 0.0}
+            if shape.get('shade'):
+                # The region the shade follows: the shape with the shapes painted over it cut out.
+                region = list(loops)
+                for child in shape.get('over', ()):
+                    if 'glyph' in self.shapes[child]:
+                        continue
+                    region += [loop[::-1] for loop, entry in zip(loops_at(child), self.shapes[child]['loops'])
+                               if not entry['hole']]
+                inside = coverage(region, width, height) if len(region) > len(loops) else cover
+                touched = [i for i, c in enumerate(inside) if c > 0.0 and i in own]
+                for dx, dy, tint in shape['shade']:
+                    moved = coverage([[(x + dx * sx, y + dy * sy) for x, y in loop] for loop in region], width, height)
+                    flat = [tone(v) for v in tint]
+                    for i in touched:
+                        part = 1.0 - moved[i]
+                        if part > 0.0:
+                            mine, band = own[i], colour_at(i, tint, flat)
+                            for k in range(3):
+                                mine[k] += (band[k] - mine[k]) * part
             for i, c in enumerate(cover):
                 if c <= 0.0:
                     continue
+                colour = own[i] if own else base
                 c *= opacity
                 keep = 1.0 - c
                 r[i] = colour[0] * c + r[i] * keep
                 g[i] = colour[1] * c + g[i] * keep
                 b[i] = colour[2] * c + b[i] * keep
                 a[i] = c + a[i] * keep
+        if self.art:
+            out = bytearray()
+            for pr, pg, pb, pa in zip(r, g, b, a):
+                alpha = round(pa * 255)
+                if alpha == 0:
+                    out += b'\0\0\0\0'
+                else:
+                    out += bytes(min(255, max(0, round(255 * v / pa))) for v in (pr, pg, pb)) + bytes((alpha,))
+            return Image.frombytes('RGBA', (width, height), bytes(out))
         return cs.to_image(cs.Layer(box, [r, g, b, a]))
 
     def resample(self, where, box):
@@ -446,7 +505,9 @@ def proof(vec, originals, out, names):
         image = Image.open(Path(originals) / f'{name}.png').convert('RGBA')
         box = (0, 0, *image.size)
         want = cs.from_image(image, box)
-        got = VectorPicture(pictures[name]).resample((0.0, 0.0, float(image.width), float(image.height)), box)
+        vector = VectorPicture(pictures[name])
+        vector.art = True
+        got = vector.resample((0.0, 0.0, float(image.width), float(image.height)), box)
         small = (max(1, round(image.width * SHOWN)), max(1, round(image.height * SHOWN)))
         a, b = reduced(got, small), reduced(want, small)
         diffs = []

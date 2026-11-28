@@ -51,8 +51,8 @@ class FaithfulSkin(unittest.TestCase):
             k = parts_scale(part) * root * height / 1080
             # The whole pixels that hold what v0.4.0 drew, centred on the skin root.
             expected = [2 * math.ceil(side * k / 2 - 1e-9) for side in (width, rows)]
-            if tag[0] in 'pc':      # the vector skin's pane: the same pad plus a clear pixel on every side
-                expected = [side + 2 * crisp_skin.VECTOR_MARGIN for side in expected]
+            # A vector skin's pane: the same pad plus a clear pixel on every side.
+            expected = [side + 2 * crisp_skin.VECTOR_MARGIN for side in expected]
             self.assertIn(f'sgpo_{tag}_background', panes, f'{table} for {part} at {height}p')
             drawn = [side * height / 1080 for side in panes[f'sgpo_{tag}_background']]
             self.assertEqual(drawn, expected, f'{tag}: v0.4.0 drew {width * k:.2f} x {rows * k:.2f} pixels')

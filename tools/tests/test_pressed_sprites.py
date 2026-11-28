@@ -23,11 +23,6 @@ import crisp_skin as cs  # noqa: E402
 class PressedSprites(unittest.TestCase):
     def test_a_pressed_sprite_is_clear_where_it_changes_nothing(self):
         for spec, set_name, height in cs.sets():
-            # Only the skins drawn from vectors are held to this yet. The GameCube-style sets, still made from
-            # the pre-scaled pictures, have 2 to 21 solid black pixels over the black panel each
-            # (`tools/pressed_repeats.py` in the lane's tools lists them); they go when that skin is redrawn.
-            if not spec.get('vector'):
-                continue
             stem = cs.file_stem(spec, set_name, height)
             atlas = Image.open(cs.SKINS / f'{stem}.png').convert('RGBA')
             rects = json.loads((cs.SKINS / f'{stem}.atlas.json').read_text())['panes']

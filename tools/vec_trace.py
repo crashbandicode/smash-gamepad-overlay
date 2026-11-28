@@ -229,6 +229,13 @@ class Region:
     def __init__(self, index, runs, label, pixels, palette, w, h):
         self.index = index
         self.area = sum(x1 - x0 for _, x0, x1 in runs)
+        # The region's own colour: the commonest value of its solid pixels (the palette entry when it has none).
+        own = Counter()
+        for y, x0, x1 in runs:
+            row = pixels[4 * (y * w + x0):4 * (y * w + x1)]
+            own.update(tuple(row[i:i + 3]) for i in range(0, len(row), 4) if row[i + 3] == 255)
+        self.colour = own.most_common(1)[0][0] if own else palette[index][:3]
+        self.runs = runs
         self.sample = (runs[0][1], runs[0][0])
         x0 = min(r[1] for r in runs) - 2
         y0 = min(r[0] for r in runs) - 2
@@ -450,6 +457,95 @@ def circle_of(loop, size=None):
     return cx, cy, r
 
 
+SHADE = os.environ.get('VEC_SHADE', '0') == '1'
+STEPS = (2, 3, 4, 5, 7, 9, 12, 16)      # band limits: diagonal steps from a boundary, picture pixels
+
+
+def shade_of(region, pixels, w):
+    """(base colour, bands, ramp) for a region lit from the upper left; no bands and no ramp when it is flat
+    to 3 levels.
+
+    For every solid pixel that is not on the region's boundary: `ul` and `lr`, the diagonal steps to where the
+    region ends toward the upper left and toward the lower right. The pixels far from both ends give the base:
+    a colour that may change evenly with position (`ramp`: {at: [x, y], per_px: [[gx, gy] per channel]}), its
+    value at `at` being the base colour. With that drift taken out, a pixel nearer the lower-right end belongs
+    to a dark band by `lr`, the others to a light band by `ul`; a band's colour is the middle colour of its
+    pixels. A band is [dx, dy, colour]: the part of the shape not covered by the shape moved by (dx, dy).
+    Largest shift first, as they are painted."""
+    cells = set()
+    for y, x0, x1 in region.runs:
+        cells.update((x, y) for x in range(x0, x1))
+    lr, ul = {}, {}
+    for x, y in sorted(cells, key=lambda c: (-c[1], -c[0])):          # bottom row first
+        lr[(x, y)] = lr.get((x + 1, y + 1), -1) + 1
+    for x, y in sorted(cells, key=lambda c: (c[1], c[0])):            # top row first
+        ul[(x, y)] = ul.get((x - 1, y - 1), -1) + 1
+    inner = []
+    for x, y in cells:
+        at = 4 * (y * w + x)
+        if pixels[at + 3] == 255 and all(n in cells for n in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))):
+            inner.append((ul[(x, y)], lr[(x, y)], tuple(pixels[at:at + 3]), x, y))
+    flat = (list(region.colour), [], None)
+    if len(inner) < 40:
+        return flat
+
+    def middle(values):
+        return sorted(values)[len(values) // 2]
+
+    depths = sorted(min(u, l) for u, l, _, _, _ in inner)
+    deep = max(2, min(depths[len(depths) * 4 // 5], STEPS[-1]))
+    far = [(c, x, y) for u, l, c, x, y in inner if min(u, l) >= deep]
+    if len(far) < 6:
+        return flat
+    # The even drift: least squares of each channel on position, about the far pixels' centre.
+    mx = sum(x for _, x, _ in far) / len(far)
+    my = sum(y for _, _, y in far) / len(far)
+    sxx = sum((x - mx) ** 2 for _, x, _ in far)
+    syy = sum((y - my) ** 2 for _, _, y in far)
+    sxy = sum((x - mx) * (y - my) for _, x, y in far)
+    det = sxx * syy - sxy * sxy
+    slopes = [[0.0, 0.0] for _ in range(3)]
+    if det > 1e-6 * max(1.0, sxx * syy) and len(far) >= 200:
+        for k in range(3):
+            mean = sum(c[k] for c, _, _ in far) / len(far)
+            sxc = sum((x - mx) * (c[k] - mean) for c, x, _ in far)
+            syc = sum((y - my) * (c[k] - mean) for c, _, y in far)
+            slopes[k] = [(sxc * syy - syc * sxy) / det, (syc * sxx - sxc * sxy) / det]
+        xs = [x for _, x, _ in far]
+        ys = [y for _, _, y in far]
+        span = max(abs(g[0]) * (max(xs) - min(xs)) + abs(g[1]) * (max(ys) - min(ys)) for g in slopes)
+        if span <= 3:
+            slopes = [[0.0, 0.0] for _ in range(3)]
+    drift = any(g[0] or g[1] for g in slopes)
+
+    def level(c, x, y, k):
+        return c[k] - slopes[k][0] * (x - mx) - slopes[k][1] * (y - my)
+
+    def colour_of(group):
+        return [max(0, min(255, round(middle([level(c, x, y, k) for c, x, y in group])))) for k in range(3)]
+
+    base = colour_of(far)
+    bands = []
+    for sign in (-1, 1):
+        side, low = [], 0
+        for high in STEPS:
+            if low >= deep:
+                break
+            if sign < 0:
+                group = [(c, x, y) for u, l, c, x, y in inner if l < u and low <= l < high]
+            else:
+                group = [(c, x, y) for u, l, c, x, y in inner if u <= l and low <= u < high]
+            if len(group) >= 6:
+                side.append([sign * high, sign * high, colour_of(group)])
+            low = high
+        while side and max(abs(x - y) for x, y in zip(side[-1][2], base)) <= 3:
+            side.pop()
+        bands += side
+    bands.sort(key=lambda band: -abs(band[0]))
+    ramp = {'at': [round(mx, 2), round(my, 2)], 'per_px': [[round(g[0], 5), round(g[1], 5)] for g in slopes]} if drift else None
+    return base, bands, ramp
+
+
 def thin_region(runs):
     """Whether no pixel of the region has all eight neighbours in it (it is at most two pixels wide)."""
     cells = {(x, y) for y, a, b in runs for x in range(a, b)}
@@ -502,9 +598,26 @@ def trace(path):
                 entry['circle'] = [round(v, 3) for v in circle]
             entry['points'] = [[round(x, 2), round(y, 2)] for x, y in thin(loop)]
             out.append(entry)
-        shapes.append({'colour': list(palette[region.index][:3]), 'depth': depth,
-                       'area': round(sum(area_of([tuple(p) for p in e['points']]) for e in out), 1), 'loops': out})
-    shapes.sort(key=lambda s: (s['depth'], -abs(s['area'])))
+        shape = {'colour': list(region.colour), 'depth': depth,
+                 'area': round(sum(area_of([tuple(p) for p in e['points']]) for e in out), 1), 'loops': out}
+        if SHADE:
+            base, bands, ramp = shade_of(region, pixels, w)
+            if bands or ramp:
+                shape['colour'] = base
+            if bands:
+                shape['shade'] = bands
+            if ramp:
+                shape['ramp'] = ramp
+        shapes.append((shape, region))
+    shapes.sort(key=lambda pair: (pair[0]['depth'], -abs(pair[0]['area'])))
+    for shape, region in shapes:
+        if 'shade' in shape:
+            # The shapes painted straight over this one inside it: their outlines are this region's holes.
+            over = [j for j, (other, inner) in enumerate(shapes)
+                    if other['depth'] == shape['depth'] + 1 and region.holds(*inner.sample)]
+            if over:
+                shape['over'] = over
+    shapes = [shape for shape, _ in shapes]
     return {'size': [w, h], 'palette': ['#%02x%02x%02x' % c[:3] for c in palette[1:]], 'shapes': shapes}
 
 
