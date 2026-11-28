@@ -68,7 +68,9 @@ BRTI_LEN = 0xA0
 DATA_ALIGN = 512
 FORMAT_RGBA8_SRGB = 0x0B06
 MAGIC = b'SGPOSKN2'
-BLOB = SKINS / 'sgpo-skins.bin'
+BLOB = SKINS / 'sgpo-skins.bin'            # with the pixels: what the tests compare the plugin's drawing with
+LITE = SKINS / 'sgpo-skins-vec.bin'        # the same without pixel data: what the plugin embeds
+PROGRAM = SKINS / 'sgpo-skins.vec'         # what the plugin draws the pixels from (`vec_program.py`)
 TABLE = ROOT / 'src' / 'skin_crisp.rs'
 BUILDERS = {'static': 'crisp_static', 'released': 'crisp_released', 'pressed': 'crisp_button', 'stick': 'crisp_stick'}
 ORIGINALS_ENV = 'SGPO_ORIGINAL_SKINS'
@@ -548,8 +550,9 @@ def panes(spec, set_name, height):
     return out
 
 
-def build_blob(atlases):
-    """The blob from `atlases`: one (spec, set name, height, image, rects) per set, in `sets()` order."""
+def build_blob(atlases, with_pixels=True):
+    """The blob from `atlases`: one (spec, set name, height, image, rects) per set, in `sets()` order. Without
+    `with_pixels` the pixel data is left out (its length stays): the plugin draws it."""
     names, pics, mats, headers, data = [], [], [], [], bytearray()
     for index, (spec, set_name, height, image, rects) in enumerate(atlases):
         group = spec['sets'][set_name]
@@ -564,7 +567,7 @@ def build_blob(atlases):
             ax, ay, aw, ah = rects[name]
             uv = (ax / image.width, ay / image.height, (ax + aw) / image.width, (ay + ah) / image.height)
             pics.append(pic1(group['prefix'][str(height)] + name, centre, size, index, uv))
-    packed = zlib.compress(bytes(data), 9)
+    packed = zlib.compress(bytes(data), 9) if with_pixels else b''
     out = bytearray(MAGIC)
     out += struct.pack('<HHHH', len(pics), PIC_LEN, MAT_LEN, MAT_TEXMAP)
     out += struct.pack('<IIIHH', len(data), len(packed), DATA_ALIGN, len(mats), len(names))
@@ -671,14 +674,25 @@ def file_stem(spec, set_name, height):
     return f"{spec['sets'][set_name]['file']}-{height}"
 
 
+def drawn():
+    """The program file, and every set drawn from it by the reference renderer: (spec, set name, height, image,
+    rects, residuals). The residuals are empty: these skins are drawn from vectors, not resampled."""
+    import vec_program
+    every = sets()
+    for spec, _, _ in every:
+        if not spec.get('vector'):
+            raise SystemExit(f"{spec['skin']}: no assets/skins/<name>.vec.json; every skin is drawn from vectors")
+    data, names = vec_program.build(every)
+    program = vec_program.Program(data)
+    out = []
+    for k, (spec, set_name, height) in enumerate(every):
+        image, rects = vec_program.render(program, k)
+        out.append((spec, set_name, height, image, dict(zip(names[k], rects)), {}))
+    return data, out
+
+
 def rendered():
-    """Every set resampled from the originals: (spec, set name, height, image, rects, residuals)."""
-    out, sources = [], {}
-    for spec, set_name, height in sets():
-        # A vector skin is fitted to each size's own pixel grid, so its sources are per scene.
-        scene = Scene(spec, set_name, height, None if spec.get('vector') else sources.setdefault(spec['skin'], {}))
-        out.append((spec, set_name, height, *atlas(scene)))
-    return out
+    return drawn()[1]
 
 
 def committed():
@@ -693,21 +707,22 @@ def committed():
 
 
 def build():
-    atlases = rendered()
-    for spec, set_name, height, image, rects, residuals in atlases:
+    program, atlases = drawn()
+    for spec, set_name, height, image, rects, _ in atlases:
         stem = file_stem(spec, set_name, height)
         (SKINS / f'{stem}.png').write_bytes(png_bytes(image))
         (SKINS / f'{stem}.atlas.json').write_text(rect_json(spec, set_name, height, image, rects))
-        print(f'{stem}.png: {image.width}x{image.height}, {len(rects)} panes, pad {rects["background"][2:]} px; '
-              f'against the v0.4.0 look: released {residuals["released"]}, pressed at most '
-              f'{max(v for k, v in residuals.items() if k != "released")} of 255')
+        print(f'{stem}.png: {image.width}x{image.height}, {len(rects)} panes, pad {rects["background"][2:]} px')
     plain = [entry[:5] for entry in atlases]
     blob = build_blob(plain)
     BLOB.write_bytes(blob)
+    LITE.write_bytes(build_blob(plain, with_pixels=False))
+    PROGRAM.write_bytes(program)
     TABLE.write_text(rust_table(plain))
     parsed = parse_blob(blob)
     print(f"{BLOB.name}: {len(blob)} B; {len(parsed['pics'])} panes, {len(parsed['mats'])} materials, "
           f"{len(parsed['names'])} textures, {parsed['data_len']} B of pixels")
+    print(f'{LITE.name}: {LITE.stat().st_size} B; {PROGRAM.name}: {len(program)} B')
 
 
 def same_blob(a, b):
@@ -720,18 +735,17 @@ def check():
     """Problems found comparing the committed generated files with a regeneration; empty when current."""
     problems = []
     kept = committed()
-    try:
-        fresh = rendered()
-    except OriginalsUnavailable as error:
-        print(f'note: {error}; comparing the blob, the table and the packing with the committed atlases',
-              file=sys.stderr)
-        fresh = None
+    program, fresh = drawn()
+    if PROGRAM.read_bytes() != program:
+        problems.append(f'{PROGRAM.name} differs from the vector files')
+    if LITE.read_bytes() != build_blob(kept, with_pixels=False):
+        problems.append(f'{LITE.name} differs from the atlases')
     for index, (spec, set_name, height, image, rects) in enumerate(kept):
         label = file_stem(spec, set_name, height)
         if fresh is not None:
             new_image, new_rects = fresh[index][3:5]
             if new_image.size != image.size or new_image.tobytes() != image.tobytes():
-                problems.append(f'{label}.png differs from the resampled originals')
+                problems.append(f'{label}.png differs from what the program draws')
             if new_rects != rects:
                 problems.append(f'{label}.atlas.json differs from the packing')
         else:
@@ -749,11 +763,8 @@ def check():
 
 
 def report():
-    for spec, set_name, height, _, _, residuals in rendered():
-        worst = max(residuals, key=residuals.get)
-        print(f'{file_stem(spec, set_name, height)}: largest difference from the v0.4.0 look {residuals[worst]} of 255 '
-              f'({worst}); released {residuals["released"]}; '
-              f'{sum(1 for v in residuals.values() if v > 1.0)} of {len(residuals)} states above 1')
+    print('The skins are drawn from vectors; how close they are to the original art is measured by '
+          '`tools/vec_raster.py proof`.')
 
 
 def main(argv):

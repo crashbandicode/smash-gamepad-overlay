@@ -16,7 +16,9 @@ overlay draws it at.
 | `gamecube-compact-1080.png`, `gamecube-compact-720.png` | GameCube-style atlas for the five-to-eight-player HUD part | `tools/crisp_skin.py build` |
 | `switch_pro-1080.atlas.json`, `switch_pro-720.atlas.json`, `switch_pro-compact-1080.atlas.json`, `switch_pro-compact-720.atlas.json` | Each pane's rectangle in its atlas | `tools/crisp_skin.py build` |
 | `gamecube-1080.atlas.json`, `gamecube-720.atlas.json`, `gamecube-compact-1080.atlas.json`, `gamecube-compact-720.atlas.json` | Each pane's rectangle in its atlas | `tools/crisp_skin.py build` |
-| `sgpo-skins.bin` | The skin blob the plugin embeds: panes, materials, texture headers, zlib pixels | `tools/crisp_skin.py build` from the atlases |
+| `sgpo-skins.bin` | The skin blob with its pixels: panes, materials, texture headers, zlib pixels. The tests compare what the plugin draws with it; it is not embedded | `tools/crisp_skin.py build` from the atlases |
+| `sgpo-skins-vec.bin` | The same blob without pixel data: what the plugin embeds | `tools/crisp_skin.py build` |
+| `sgpo-skins.vec` | What the plugin draws the pixels from: every set's outlines placed on its pixel grid, with colours, shade and the pane list (`tools/vec_program.py`) | `tools/crisp_skin.py build` from the `.vec.json` files |
 
 ## How the atlases are made
 
