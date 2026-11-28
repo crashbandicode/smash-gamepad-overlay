@@ -106,6 +106,23 @@ unit is one pixel docked and two thirds of a pixel handheld.
 - **Memory:** the eight atlases occupy 2,572,288 bytes of pixels in the
   layout the game loads, the same as v0.4.0's 36 BC7 textures.
 
+### Where the pictures come from
+
+The skins' source is vector: `assets/skins/switch_pro.vec.json` and `gamecube.vec.json`, traced from the
+original art by `tools/vec_trace.py` (flat shapes, exact circles, the letters A, B, X, Y as strokes, and for the
+GameCube-style skin shade bands and an even drift of colour). `tools/crisp_skin.py build` draws them into the
+eight atlases at build time:
+
+1. `tools/vec_raster.py` places each picture for one set (a skin at one HUD size and one output height) and fits
+   it to that set's pixel grid: circles that share a centre get whole diameters about one snapped centre,
+   level and upright edges go to pixel boundaries, a letter with strokes under a pixel becomes a pixel design.
+2. `tools/vec_program.py` writes the fitted outlines as a program and renders the atlas from it.
+
+The plugin embeds the atlases (`assets/skins/sgpo-skins.bin`) and draws them one texel per pixel; it does not
+draw vectors itself. A renderer inside the plugin exists on the branch `ref/vector-in-plugin` and gives the
+same bytes, but drawing eight textures at every match load took about 1.5 s in Eden and 3.2 MB of work space.
+To change a skin's look or add a size, change the vector file or the set table and run the build again.
+
 ## How it renders
 
 The plugin captures the layout it draws into from the match HUD's

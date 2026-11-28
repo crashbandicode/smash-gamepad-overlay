@@ -11,10 +11,8 @@
 #![no_std]
 
 mod skins;
-mod vector;
 
 pub use skins::{dic_matches, SkinBlob, SkinScratch, MAX_SKINS, MAX_SKIN_PANES, MAX_TEXTURES};
-pub use vector::{VectorProgram, VectorScratch};
 use skins::BntxPlan;
 
 pub const LAYOUT_PATH: &str = "ui/layout/info/info_melee/info_melee/layout.arc";
@@ -690,7 +688,7 @@ fn align_of(offset: usize) -> usize {
 pub fn merge_in_place(buf: &mut [u8], len: usize) -> Result<Merged, Error> {
     let mut members = [Member::default(); MAX_MEMBERS];
     let mut order = [0u16; MAX_MEMBERS];
-    merge(buf, len, None, &mut members, &mut order, None, None)
+    merge(buf, len, None, &mut members, &mut order, None)
 }
 
 /// [`merge_in_place`] plus the textured skins: their panes and materials in the three layouts and their textures in
@@ -698,20 +696,7 @@ pub fn merge_in_place(buf: &mut [u8], len: usize) -> Result<Merged, Error> {
 /// go in alone and [`Merged::skin_error`] says why. `buf` must also have room for [`SkinBlob::max_growth`].
 pub fn merge_with(buf: &mut [u8], len: usize, skins: &SkinBlob, scratch: &mut Scratch) -> Result<Merged, Error> {
     let Scratch { members, order, skins: work } = scratch;
-    merge(buf, len, Some(skins), members, order, Some(work), None)
-}
-
-/// [`merge_with`] for a blob without pixel data: the textures are drawn from `program` at this point, in `space`.
-pub fn merge_drawn(
-    buf: &mut [u8],
-    len: usize,
-    skins: &SkinBlob,
-    scratch: &mut Scratch,
-    program: &VectorProgram,
-    space: &mut VectorScratch,
-) -> Result<Merged, Error> {
-    let Scratch { members, order, skins: work } = scratch;
-    merge(buf, len, Some(skins), members, order, Some(work), Some((program, space)))
+    merge(buf, len, Some(skins), members, order, Some(work))
 }
 
 type Plans = ([Option<Plan>; 3], u8, Option<BntxPlan>);
@@ -746,7 +731,6 @@ fn merge(
     members: &mut [Member; MAX_MEMBERS],
     order: &mut [u16; MAX_MEMBERS],
     mut work: Option<&mut SkinScratch>,
-    mut draw: Option<(&VectorProgram, &mut VectorScratch)>,
 ) -> Result<Merged, Error> {
     let available = buf.len();
     let d = buf.get(..len).ok_or(Error::SarcBounds)?;
@@ -810,7 +794,7 @@ fn merge(
             splice(buf, m.new_start(), m.len(), &p, &roots[k], &markers[k], offered);
         }
         if let (Some(b), Some(s), Some(work)) = (bntx.filter(|b| b.member == i), offered, work.as_deref_mut()) {
-            skins::append(&mut buf[m.new_start()..m.new_start() + b.new_len], &b, s, work, draw.take())?;
+            skins::append(&mut buf[m.new_start()..m.new_start() + b.new_len], &b, s, work)?;
         }
     }
     // Zero the padding between members, then rewrite the member table and the archive size.

@@ -68,9 +68,7 @@ BRTI_LEN = 0xA0
 DATA_ALIGN = 512
 FORMAT_RGBA8_SRGB = 0x0B06
 MAGIC = b'SGPOSKN2'
-BLOB = SKINS / 'sgpo-skins.bin'            # with the pixels: what the tests compare the plugin's drawing with
-LITE = SKINS / 'sgpo-skins-vec.bin'        # the same without pixel data: what the plugin embeds
-PROGRAM = SKINS / 'sgpo-skins.vec'         # what the plugin draws the pixels from (`vec_program.py`)
+BLOB = SKINS / 'sgpo-skins.bin'
 TABLE = ROOT / 'src' / 'skin_crisp.rs'
 BUILDERS = {'static': 'crisp_static', 'released': 'crisp_released', 'pressed': 'crisp_button', 'stick': 'crisp_stick'}
 ORIGINALS_ENV = 'SGPO_ORIGINAL_SKINS'
@@ -716,13 +714,11 @@ def build():
     plain = [entry[:5] for entry in atlases]
     blob = build_blob(plain)
     BLOB.write_bytes(blob)
-    LITE.write_bytes(build_blob(plain, with_pixels=False))
-    PROGRAM.write_bytes(program)
     TABLE.write_text(rust_table(plain))
     parsed = parse_blob(blob)
     print(f"{BLOB.name}: {len(blob)} B; {len(parsed['pics'])} panes, {len(parsed['mats'])} materials, "
           f"{len(parsed['names'])} textures, {parsed['data_len']} B of pixels")
-    print(f'{LITE.name}: {LITE.stat().st_size} B; {PROGRAM.name}: {len(program)} B')
+    print(f'drawn from a program of {len(program)} B')
 
 
 def same_blob(a, b):
@@ -735,11 +731,7 @@ def check():
     """Problems found comparing the committed generated files with a regeneration; empty when current."""
     problems = []
     kept = committed()
-    program, fresh = drawn()
-    if PROGRAM.read_bytes() != program:
-        problems.append(f'{PROGRAM.name} differs from the vector files')
-    if LITE.read_bytes() != build_blob(kept, with_pixels=False):
-        problems.append(f'{LITE.name} differs from the atlases')
+    _, fresh = drawn()
     for index, (spec, set_name, height, image, rects) in enumerate(kept):
         label = file_stem(spec, set_name, height)
         if fresh is not None:

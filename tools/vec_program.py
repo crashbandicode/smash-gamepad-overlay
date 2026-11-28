@@ -1,13 +1,17 @@
-"""The vector skins as the plugin draws them: a binary program per set, and the reference renderer for it.
+"""The vector skins drawn to pictures at build time: a binary program per set, and the renderer for it.
 
-    build(specs_sets)      -> the program file's bytes (`assets/skins/sgpo-skins.vec`)
+    build(specs_sets)      -> the program's bytes
     render(program, k)     -> (RGBA atlas image, {pane name index: rectangle}) of set k
 
-All fitting is done here, offline (`vec_raster.Fitter`): a set's program holds every outline already placed on
-that set's pixel grid. What is left for the plugin is drawing: coverage, shade, mixing in linear light, the
-composition of the panes and the solve of the pressed sprites. `render` is that drawing, written so that the
-Rust renderer (`crates/sgpo-vector`) can agree with it byte for byte: every stored float is an f32, rounding
-is floor(x + 0.5), and nothing calls pow, sin or cos (the tables are in the file).
+The vector files (`assets/skins/*.vec.json`) and the grid fitting (`vec_raster.Fitter`) are the source of the
+skins. `build` places every outline of a set on that set's pixel grid; `render` draws the set's atlas from
+that: coverage, shade, mixing in linear light, the composition of the panes and the solve of the pressed
+sprites. `tools/crisp_skin.py build` runs both and the plugin embeds the pictures.
+
+The program is a compact binary, and `render` stores every float as an f32, rounds by floor(x + 0.5) and
+takes its tables from the program, because a renderer inside the plugin was built against it and agreed with
+it byte for byte (branch `ref/vector-in-plugin`). It is not shipped: drawing the eight textures at every match
+load took about 1.5 s in Eden and 3.2 MB of work space, to make the plugin 65 KB smaller.
 
 File (little-endian):
     b"SGPOVEC1", u16 sets, u16 0
@@ -51,7 +55,7 @@ UNIT = 64                 # steps per pixel
 THIN = 1 / 16             # outline thinning, output pixels
 SET = 48_000              # bytes of one set, inflated
 POOL = 400_000            # f32 values of drawing scratch in the plugin
-ARENA = 1_000_000         # bytes of a set's 8-bit layers and of its pad's pixels, kept beside them
+ARENA = 640_000           # bytes of 8-bit layers per set
 ATLAS = 520_000           # bytes of one linear atlas
 KIND = {'static': 0, 'button': 1, 'stick': 2}
 ROLE = {'static': 0, 'released': 1, 'mid': 2, 'pressed': 3, 'stick': 4}
@@ -253,7 +257,6 @@ def set_bytes(spec, set_name, height):
     (width, rows), places = cs.pack(sizes)
     # Composing a pane: four planes for the pad's, and what is wanted and what is below for a pressed sprite.
     pool = max(pool, max((4 if role == 'static' else 8) * w * h for (_, _, role, _), (w, h) in zip(entries, sizes)))
-    arena += 4 * max(w * h for (_, _, role, _), (w, h) in zip(entries, sizes) if role == 'static')
     if arena > ARENA or width * rows * 4 > ATLAS or pool > POOL:
         raise SystemExit(f"{spec['skin']} {set_name} {height}: over the plugin's scratch (layers {arena} of "
                          f'{ARENA} B, atlas {width * rows * 4} of {ATLAS} B, floats {pool} of {POOL})')

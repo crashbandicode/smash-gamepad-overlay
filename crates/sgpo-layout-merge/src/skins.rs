@@ -10,7 +10,6 @@ use miniz_oxide::inflate::core::inflate_flags::{TINFL_FLAG_PARSE_ZLIB_HEADER, TI
 use miniz_oxide::inflate::core::{decompress, DecompressorOxide};
 use miniz_oxide::inflate::TINFLStatus;
 
-use crate::vector::{draw_texture, VectorProgram, VectorScratch};
 use crate::{put_u16, put_u32, u16_at, u32_at, Error, MAX_TEMPLATE, PIC1_MATERIAL};
 
 const MAGIC: &[u8; 8] = b"SGPOSKN2";
@@ -165,50 +164,6 @@ impl<'a> SkinBlob<'a> {
 
     fn image_size(&self, k: usize) -> usize {
         u32_at(self.brti(k), 0x50).unwrap_or(0) as usize
-    }
-
-    /// Texture `k`'s width and rows in pixels.
-    fn image_dims(&self, k: usize) -> (usize, usize) {
-        (u32_at(self.brti(k), 0x24).unwrap_or(0) as usize, u32_at(self.brti(k), 0x28).unwrap_or(0) as usize)
-    }
-
-    /// Whether the blob carries its pixels; one that does not has them drawn from a [`VectorProgram`].
-    pub fn has_pixels(&self) -> bool {
-        !self.zlib.is_empty()
-    }
-
-    /// The textures' pixel data into `out` (`data_len` bytes): inflated from the blob, or, for a blob without
-    /// pixels, drawn from `draw`'s program, set k being texture k.
-    pub fn pixels_into(
-        &self,
-        out: &mut [u8],
-        scratch: &mut SkinScratch,
-        draw: Option<(&VectorProgram, &mut VectorScratch)>,
-    ) -> Result<(), Error> {
-        if out.len() != self.data_len {
-            return Err(Error::SkinData);
-        }
-        if self.has_pixels() {
-            scratch.inflate.init();
-            let flags = TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
-            let (status, _, written) = decompress(&mut scratch.inflate, self.zlib, out, 0, flags);
-            return if status == TINFLStatus::Done && written == self.data_len { Ok(()) } else { Err(Error::SkinData) };
-        }
-        let (program, space) = draw.ok_or(Error::SkinData)?;
-        if program.sets != self.textures {
-            return Err(Error::SkinData);
-        }
-        out.fill(0);
-        let mut cursor = 0usize;
-        for k in 0..self.textures {
-            cursor = cursor.next_multiple_of(self.align);
-            let size = self.image_size(k);
-            let (width, rows) = self.image_dims(k);
-            let dest = out.get_mut(cursor..cursor + size).ok_or(Error::SkinData)?;
-            draw_texture(program, k, width, rows, space, &mut scratch.inflate, dest).ok_or(Error::SkinData)?;
-            cursor += size;
-        }
-        Ok(())
     }
 
     pub(crate) fn names_len(&self) -> usize {
@@ -519,14 +474,8 @@ fn place_brti(x: &mut [u8], t: usize, block: usize, name: usize, pixels: usize) 
 
 /// Append the skins' textures to the BNTX in `x[..p.old_len]` (`x` is `p.new_len` long). Everything only moves
 /// forward, so each block is moved before anything is written over where it was. Fails only if the embedded pixel
-/// data does not inflate (or, for a blob without pixels, cannot be drawn), after which `x` is partly rewritten.
-pub(crate) fn append(
-    x: &mut [u8],
-    p: &BntxPlan,
-    skins: &SkinBlob,
-    scratch: &mut SkinScratch,
-    draw: Option<(&VectorProgram, &mut VectorScratch)>,
-) -> Result<(), Error> {
+/// data does not inflate, after which `x` is partly rewritten.
+pub(crate) fn append(x: &mut [u8], p: &BntxPlan, skins: &SkinBlob, scratch: &mut SkinScratch) -> Result<(), Error> {
     let total = p.n + skins.textures;
     let new_data = p.new_brtd + BRTD_HEADER;
     let delta_str = p.new_str_off - p.str_off;
@@ -534,7 +483,13 @@ pub(crate) fn append(
     // Pixel data: Nintendo's (or another mod's) moved, then the skins' inflated after it.
     x.copy_within(p.data..p.data + p.data_len, new_data);
     x[new_data + p.data_len..new_data + p.new_first].fill(0);
-    skins.pixels_into(&mut x[new_data + p.new_first..new_data + p.new_data_len], scratch, draw)?;
+    let out = &mut x[new_data + p.new_first..new_data + p.new_data_len];
+    scratch.inflate.init();
+    let flags = TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    let (status, _, written) = decompress(&mut scratch.inflate, skins.zlib, out, 0, flags);
+    if status != TINFLStatus::Done || written != skins.data_len {
+        return Err(Error::SkinData);
+    }
     write_rlt(x, p.new_rlt, total, p.new_dic, p.new_brti0, p.new_brtd, p.new_data_len);
     x[p.new_brtd..p.new_brtd + 4].copy_from_slice(b"BRTD");
     put_u32(x, p.new_brtd + 4, 0);
