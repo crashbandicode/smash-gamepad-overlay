@@ -34,6 +34,7 @@ MIN_REGION = 8       # pixels a region needs; smaller ones join their neighbour
 SHADE_REGION = 60    # a thin region smaller than this, in a colour a far larger region has, is an edge shade
 TOLERANCE = 0.1      # outline thinning, pixels
 CIRCLE = 0.35        # largest distance from a fitted circle, pixels
+CUT_WORST, CUT_MEAN = 0.75, 0.15   # the same for a circle its picture cuts off: at most, and on average
 UNKNOWN = 255
 NONZERO = re.compile(rb'[^\x00]')
 
@@ -424,7 +425,9 @@ def thin(loop, tolerance=TOLERANCE):
 
 def circle_of(loop, size=None):
     """(cx, cy, r) when the loop is a circle to CIRCLE pixels, else None (algebraic least squares). Points on
-    the picture's border are left out: a shape cut off by its picture is still the circle it was drawn as."""
+    the picture's border are left out: a shape cut off by its picture is still the circle it was drawn as.
+    Such a shape is flattened a little where it is cut, so one that reaches the border is also taken as a
+    circle when it is within CUT_MEAN pixels of it on average and CUT_WORST at most."""
     if size:
         inner = [p for p in loop if 0.75 < p[0] < size[0] - 0.75 and 0.75 < p[1] < size[1] - 0.75]
         if len(inner) * 2 < len(loop):
@@ -452,7 +455,11 @@ def circle_of(loop, size=None):
     vc = (suu * (svvv + svuu) - suv * (suuu + suvv)) / (2 * det)
     r = math.sqrt(uc * uc + vc * vc + (suu + svv) / n)
     cx, cy = mx + uc, my + vc
-    if r < 2 or max(abs(math.hypot(x - cx, y - cy) - r) for x, y in loop) > CIRCLE:
+    if r < 2:
+        return None
+    off = [abs(math.hypot(x - cx, y - cy) - r) for x, y in loop]
+    cut = size and (cx - r < 1.5 or cy - r < 1.5 or cx + r > size[0] - 1.5 or cy + r > size[1] - 1.5)
+    if max(off) > CIRCLE and not (cut and max(off) <= CUT_WORST and sum(off) / n <= CUT_MEAN):
         return None
     return cx, cy, r
 

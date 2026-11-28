@@ -212,6 +212,117 @@ def glyph_loops(letter, box, width, fit):
     return [same_way(loop) for loop in loops]
 
 
+class Guides:
+    """The level and upright edges of one placed picture, and where each goes on the pixel grid.
+
+    An edge is a run of outline that is level or upright to within SLOPE; runs on one line are joined, and an
+    edge at least MIN pixels long counts. Edges that share part of their run form a group (the two sides of a
+    d-pad arm, with its rim between). A group's outermost pair is put a whole number of pixels apart about
+    the nearest centre that lands both on pixel boundaries; every other edge goes a whole number of pixels in
+    from the outer edge on its side, at least one when it is APART or more from it, so a rim comes out a whole
+    pixel wide while a thinner sliver closes up.
+    A point on an edge goes onto that edge's boundary. Any other point is moved by the edges it lies beside:
+    by a mix between two, fading out over REACH pixels beyond the outermost and over FADE pixels beyond an
+    edge's ends."""
+
+    MIN, SLOPE, JOIN, REACH, FADE, APART = 2.0, 0.03, 0.2, 3.0, 3.0, 0.5
+
+    def __init__(self, loops):
+        self.lines = []
+        for axis in (0, 1):
+            found = []
+            for loop in loops:
+                for a, b in zip(loop, loop[1:] + loop[:1]):
+                    along, across = abs(b[1 - axis] - a[1 - axis]), abs(b[axis] - a[axis])
+                    if along >= 0.5 and across <= min(self.JOIN, self.SLOPE * along):
+                        found.append([(a[axis] + b[axis]) / 2, min(a[1 - axis], b[1 - axis]),
+                                      max(a[1 - axis], b[1 - axis]), along])
+            self.lines.append(self.settle(self.join(found)))
+
+    def join(self, found):
+        """Runs on one line, end to end or overlapping, as one edge: [place, from, to, length]."""
+        lines = []
+        for place, low, high, along in sorted(found):
+            for line in lines:
+                if abs(line[0] - place) <= self.JOIN and low <= line[2] + 0.5 and high >= line[1] - 0.5:
+                    total = line[3] + along
+                    line[0] = (line[0] * line[3] + place * along) / total
+                    line[1], line[2], line[3] = min(line[1], low), max(line[2], high), total
+                    break
+            else:
+                lines.append([place, low, high, along])
+        return [line for line in lines if line[2] - line[1] >= self.MIN]
+
+    def settle(self, lines):
+        """(place, from, to, fitted place) per edge, in order of place."""
+        groups = []
+        for line in sorted(lines):
+            mine = [g for g in groups if any(line[1] <= other[2] and line[2] >= other[1] for other in g)]
+            groups = [g for g in groups if not any(g is m for m in mine)] + [[line] + [o for g in mine for o in g]]
+        out = []
+        for group in groups:
+            group.sort()
+            first, last = group[0][0], group[-1][0]
+            # The group's outermost pair: a whole number of pixels apart, about the nearest centre that puts
+            # both on boundaries (so a square stays square and a bar keeps its middle).
+            size = max(1, math.floor(last - first + 0.5)) if len(group) > 1 else 0
+            middle = (first + last) / 2
+            centre = math.floor(middle + 0.5) if size % 2 == 0 else math.floor(middle) + 0.5
+            ends = (centre - size / 2, centre + size / 2)
+            for place, low, high, _ in group:
+                # Every other edge: a whole number of pixels in from the outer edge on its side. What is at
+                # least APART wide keeps a whole pixel; a thinner sliver closes up.
+                if place - first <= last - place:
+                    inset = place - first
+                    fitted = ends[0] + (max(1, math.floor(inset + 0.5)) if inset >= self.APART else 0)
+                else:
+                    inset = last - place
+                    fitted = ends[1] - (max(1, math.floor(inset + 0.5)) if inset >= self.APART else 0)
+                out.append((place, low, high, int(fitted)))
+        return sorted(out)
+
+    def shift(self, axis, place, along):
+        near = []
+        for at, low, high, fitted in self.lines[axis]:
+            beyond = max(low - along, along - high, 0.0)
+            if beyond == 0.0 and abs(place - at) <= self.JOIN:
+                return fitted - place
+            if beyond < self.FADE:
+                # Nearly the whole shift just past an edge's end, so a rounded corner does not bulge over it.
+                near.append((at, (fitted - at) * (1 - (beyond / self.FADE) ** 2)))
+        if not near:
+            return 0.0
+        if place <= near[0][0]:
+            return near[0][1] * max(0.0, 1 - (near[0][0] - place) / self.REACH)
+        if place >= near[-1][0]:
+            return near[-1][1] * max(0.0, 1 - (place - near[-1][0]) / self.REACH)
+        for (a, da), (b, db) in zip(near, near[1:]):
+            if a <= place <= b:
+                part = (place - a) / (b - a) if b > a else 0.0
+                return da * (1 - part) + db * part
+        return 0.0
+
+    def move(self, points):
+        return [(x + self.shift(0, x, y), y + self.shift(1, y, x)) for x, y in points]
+
+
+def follow_of(shape, where, sx, sy, anchors):
+    """(cx, cy, scale, fitted cx, fitted cy) of the largest fitted circle the shape lies inside, or None."""
+    points = [p for loop in shape['loops'] for p in loop['points']]
+    if 'glyph' in shape:
+        points = [shape['box'][:2], shape['box'][2:]]
+    if not points:
+        return None
+    xs = [where[0] + p[0] * sx for p in points]
+    ys = [where[1] + p[1] * sy for p in points]
+    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    reach = max(max(xs) - min(xs), max(ys) - min(ys)) / 2
+    for cx, cy, d, fx, fy, n in anchors:
+        if math.hypot(mx - cx, my - cy) <= d / 2 and reach <= 0.65 * d:
+            return cx, cy, n / d, fx, fy
+    return None
+
+
 class Fitter:
     """Grid fitting by feature, for one skin at one size.
 
@@ -273,8 +384,9 @@ class Fitter:
         return None
 
     def plan(self, picture, where):
-        """For one picture laid over `where`: {(shape, loop): (cx, cy, d)} for its fitted circles, and the
-        anchors [(cx, cy, d, fitted cx, fitted cy, fitted d)] other shapes may follow, largest first."""
+        """For one picture laid over `where`: {(shape, loop): (cx, cy, d)} for its fitted circles, the anchors
+        [(cx, cy, d, fitted cx, fitted cy, fitted d)] other shapes may follow, largest first, and the `Guides`
+        of the outlines that are no circle and follow none."""
         fitted, anchors = {}, []
         for cx, cy, d, i, j in self.circles_of(picture, where):
             group = self.group_of(cx, cy)
@@ -284,7 +396,18 @@ class Fitter:
             fitted[(i, j)] = (*group['centre'], n)
             anchors.append((cx, cy, d, *group['centre'], n))
         anchors.sort(key=lambda a: -a[2])
-        return fitted, anchors
+        sx = (where[2] - where[0]) / picture['size'][0]
+        sy = (where[3] - where[1]) / picture['size'][1]
+        straight = []
+        for i, shape in enumerate(picture['shapes']):
+            if 'glyph' in shape:
+                continue
+            own = any((i, j) in fitted for j in range(len(shape['loops'])))
+            if not own and anchors and follow_of(shape, where, sx, sy, anchors):
+                continue
+            straight += [[(where[0] + x * sx, where[1] + y * sy) for x, y in loop['points']]
+                         for j, loop in enumerate(shape['loops']) if 'circle' not in loop]
+        return fitted, anchors, Guides(straight)
 
 
 class VectorPicture:
@@ -301,22 +424,12 @@ class VectorPicture:
     def loops_of(self, index, shape, where, plan):
         sx = (where[2] - where[0]) / self.size[0]
         sy = (where[3] - where[1]) / self.size[1]
-        fitted, anchors = plan
+        fitted, anchors, guides = plan
         loops = []
         follow = None
         if anchors and not any((index, j) in fitted for j in range(len(shape['loops']))):
             # A shape with no fitted circle of its own follows the largest fitted circle it lies inside.
-            points = [p for loop in shape['loops'] for p in loop['points']]
-            if 'glyph' in shape:
-                points = [shape['box'][:2], shape['box'][2:]]
-            xs = [where[0] + p[0] * sx for p in points]
-            ys = [where[1] + p[1] * sy for p in points]
-            mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-            reach = max(max(xs) - min(xs), max(ys) - min(ys)) / 2
-            for cx, cy, d, fx, fy, n in anchors:
-                if math.hypot(mx - cx, my - cy) <= d / 2 and reach <= 0.65 * d:
-                    follow = (cx, cy, n / d, fx, fy)
-                    break
+            follow = follow_of(shape, where, sx, sy, anchors)
         if 'glyph' in shape:
             x0, y0, x1, y1 = shape['box']
             box = [where[0] + x0 * sx, where[1] + y0 * sy, where[0] + x1 * sx, where[1] + y1 * sy]
@@ -348,6 +461,8 @@ class VectorPicture:
             if follow:
                 cx, cy, scale, fx, fy = follow
                 points = [(fx + (x - cx) * scale, fy + (y - cy) * scale) for x, y in points]
+            elif guides and 'circle' not in loop:
+                points = guides.move(points)
             loops.append(points)
         return loops
 
@@ -361,7 +476,7 @@ class VectorPicture:
         width, height = box[2] - box[0], box[3] - box[1]
         count = width * height
         r, g, b, a = ([0.0] * count for _ in range(4))
-        plan = self.fit.plan(self.traced, where) if self.fit else ({}, [])
+        plan = self.fit.plan(self.traced, where) if self.fit else ({}, [], None)
         sx = (where[2] - where[0]) / self.size[0]
         sy = (where[3] - where[1]) / self.size[1]
         tone = (lambda v: v / 255) if self.art else (lambda v: cs.TO_LINEAR[v])
