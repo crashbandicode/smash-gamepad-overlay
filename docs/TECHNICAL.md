@@ -115,7 +115,10 @@ unit is one pixel docked and two thirds of a pixel handheld.
   quarters of the travel, and sets its opacity from the travel
   (`crates/sgpo-ui-cache-metadata/src/crisp.rs`,
   `tools/tests/test_analog_trigger.py`). The size therefore changes in three
-  steps instead of smoothly.
+  steps instead of smoothly. The size test checks the nominal scale, not the
+  final pixels. `test_trigger_art.py`, run with `SGPO_ORIGINAL_SKINS` set,
+  compares the embedded atlas pixels with the original PNGs at half and full
+  travel. Grid fitting changes edge coverage even at those two travels.
 - **Placement:** a skin marked `crisp` ignores the placement's scale. Each
   frame the plugin reads the global matrix of the skin root's parent and sets
   the root's scale to its inverse and its position to the nearest multiple of
