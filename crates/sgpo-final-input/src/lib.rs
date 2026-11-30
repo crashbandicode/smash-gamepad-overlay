@@ -194,6 +194,47 @@ pub fn display(physical: &Physical, live: &LiveController, final_input: &FinalIn
     }
 }
 
+/// The ABI `ssbu_cpu_pilot_state_v1` reports.
+pub const PILOT_ABI: u32 = 1;
+
+/// The CPU pilot's answer to `ssbu_cpu_pilot_state_v1` for one poll (ssbu-cpu-pilot
+/// `src/runtime.rs`, `PilotStateV1`): whether the call returned `true`, its `abi_version`, and
+/// its `armed_level`, which is 0 while Player 1 is the player and the CPU level while the pilot
+/// drives Player 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PilotAnswer {
+    pub answered: bool,
+    pub abi_version: u32,
+    pub armed_level: u8,
+}
+
+impl PilotAnswer {
+    /// No pilot is installed, or it did not answer.
+    pub const NONE: Self = Self {
+        answered: false,
+        abi_version: 0,
+        armed_level: 0,
+    };
+
+    /// Whether the CPU pilot is driving Player 1 on this poll.
+    pub fn drives_p1(self) -> bool {
+        self.answered && self.abi_version == PILOT_ABI && self.armed_level != 0
+    }
+}
+
+/// What the overlay draws for one poll of the pad.
+///
+/// `final_view` reads the game's final word and returns `display`'s view of it, or `None` when
+/// it cannot be read.
+pub fn drawn<F>(physical: &Physical, pilot: PilotAnswer, final_view: F) -> Shown
+where
+    F: FnOnce() -> Option<Shown>,
+{
+    // Today's behaviour: the game's word is drawn on every poll, whoever drives.
+    let _ = pilot;
+    final_view().unwrap_or_else(|| passthrough(physical))
+}
+
 fn passthrough(physical: &Physical) -> Shown {
     Shown {
         buttons: physical.buttons,
@@ -755,6 +796,60 @@ mod tests {
         mapping
     }
 
+    fn gc_default() -> [u8; MAPPING_LEN] {
+        let mut mapping = [KIND_UNSET; MAPPING_LEN];
+        mapping[0x00] = KIND_GUARD;
+        mapping[0x01] = KIND_GUARD;
+        mapping[0x02] = KIND_GRAB;
+        mapping[0x03] = KIND_APPEAL_HI;
+        mapping[0x04] = KIND_APPEAL_S;
+        mapping[0x05] = KIND_APPEAL_LW;
+        mapping[0x06] = KIND_ATTACK;
+        mapping[0x07] = KIND_SPECIAL;
+        mapping[0x08] = KIND_SMASH;
+        mapping[0x09] = KIND_JUMP;
+        mapping[0x0A] = KIND_JUMP;
+        mapping[0x0C] = 1;
+        mapping[0x0D] = 1;
+        mapping
+    }
+
+    /// Player 1 is the player: a pilot is installed and not armed.
+    const PLAYER: PilotAnswer = PilotAnswer {
+        answered: true,
+        abi_version: PILOT_ABI,
+        armed_level: 0,
+    };
+    /// A level 9 CPU is driving Player 1.
+    const PILOT: PilotAnswer = PilotAnswer {
+        answered: true,
+        abi_version: PILOT_ABI,
+        armed_level: 9,
+    };
+
+    /// A side taunt's own kind bit (`1 << kind` at main+`0x1751af8`): the same bit as `SPECIAL_RAW`.
+    const SIDE_TAUNT_KIND_BIT: u32 = 1 << KIND_APPEAL_S;
+
+    /// One poll with the game's word readable, as in a match.
+    fn poll(pad: &Physical, pilot: PilotAnswer, game: &LiveController, word: &FinalInput) -> Shown {
+        drawn(pad, pilot, || Some(display(pad, game, word)))
+    }
+
+    /// The left-stick bytes the game publishes while the right stick is on: its direction at
+    /// `strength` (main+`0x17534ac`, stored at main+`0x17541f0`).
+    fn along(push: (i32, i32), strength: f32) -> (i8, i8) {
+        let (x, y) = (push.0 as f32, push.1 as f32);
+        let length = (x * x + y * y).sqrt();
+        ((x / length * strength) as i8, (y / length * strength) as i8)
+    }
+
+    fn held(stick: (i32, i32)) -> (f32, f32) {
+        (
+            stick.0 as f32 / HID_STICK_MAX as f32,
+            stick.1 as f32 / HID_STICK_MAX as f32,
+        )
+    }
+
     fn shown(physical: &Physical, mapping: [u8; MAPPING_LEN], buttons: u32) -> Shown {
         display(physical, &live(5, mapping), &final_buttons(buttons))
     }
@@ -1029,5 +1124,180 @@ mod tests {
         let view = display(&pad, &live(0, pro_default()), &final_buttons(JUMP));
         assert_eq!(view.buttons, pad.buttons);
         assert!(!view.left_from_final);
+    }
+
+    #[test]
+    fn dpad_side_press_with_taunts_mapped_pilot_off_draws_only_the_dpad() {
+        // With the default taunts the game publishes `1 << kind` for a held D-pad direction, plus
+        // `APPEAL_SL`/`APPEAL_SR` for a side taunt (main+`0x1751c4c`). `0x8000` is tap jump.
+        let cases = [
+            (HID_DUP, APPEAL_HI),
+            (HID_DDOWN, APPEAL_LW),
+            (HID_DLEFT, SIDE_TAUNT_KIND_BIT | APPEAL_SL),
+            (HID_DRIGHT, SIDE_TAUNT_KIND_BIT | APPEAL_SR),
+        ];
+        for (button, word) in cases {
+            let word = final_buttons(word | 0x8000);
+            let pad = physical(button);
+            for pilot in [PLAYER, PilotAnswer::NONE] {
+                let pro = poll(&pad, pilot, &live(5, pro_default()), &word);
+                assert_eq!(pro, passthrough(&pad), "pro {button:#x} {pilot:?}");
+            }
+            let mut gc_pad = physical(button);
+            gc_pad.gc_triggers = Some((0, 0));
+            let gc = poll(&gc_pad, PLAYER, &live(STYLE_GC, gc_default()), &word);
+            assert_eq!(gc, passthrough(&gc_pad), "gc {button:#x}");
+        }
+    }
+
+    #[test]
+    fn right_stick_in_attack_special_smash_mode_pilot_off_draws_only_the_right_stick() {
+        // main+`0x1752870` publishes `CSTICK_ON` with the mode's bits (`0x81`, `0x82`, `0xa1`) and
+        // stores the right stick's direction in the LEFT-stick bytes.
+        let modes = [
+            (KIND_ATTACK, ATTACK),
+            (KIND_SPECIAL, SPECIAL),
+            (KIND_SMASH, ATTACK | SMASH),
+        ];
+        let pushes = [
+            (30_000, 0),
+            (-30_000, 0),
+            (0, 30_000),
+            (0, -30_000),
+            (22_000, -22_000),
+        ];
+        for (kind, bits) in modes {
+            for push in pushes {
+                let mut mapping = pro_default();
+                mapping[0x18] = kind;
+                let mut pad = physical(0);
+                pad.right_stick = push;
+                let mut game = live(5, mapping);
+                game.right_stick = held(push);
+                let mut word = final_buttons(bits | CSTICK_ON | 0x8000);
+                word.left_stick = along(push, 127.0);
+                let view = poll(&pad, PLAYER, &game, &word);
+                let case = format!("mode {kind} push {push:?}");
+                assert_eq!(view.buttons, 0, "{case}");
+                assert_eq!(view.left_stick, (0, 0), "{case}");
+                assert_eq!(view.right_stick, push, "{case}");
+                assert_eq!(view, passthrough(&pad), "{case}");
+            }
+        }
+    }
+
+    #[test]
+    fn right_stick_smash_pilot_off_does_not_light_a() {
+        let mut pad = physical(0);
+        pad.right_stick = (0, HID_STICK_MAX);
+        let mut game = live(5, pro_default());
+        game.right_stick = held(pad.right_stick);
+        let mut word = final_buttons(ATTACK | SMASH | CSTICK_ON | 0x8000);
+        word.left_stick = along(pad.right_stick, 127.0);
+        let view = poll(&pad, PLAYER, &game, &word);
+        assert_eq!(view.buttons & HID_A, 0);
+        assert_eq!(view.buttons, 0);
+    }
+
+    #[test]
+    fn r3_pilot_off_draws_only_r3() {
+        // A click that also tilts the stick past the C-stick threshold.
+        let mut pad = physical(HID_RSTICK);
+        pad.right_stick = (9_000, -7_000);
+        let mut game = live(5, pro_default());
+        game.right_stick = held(pad.right_stick);
+        let mut word = final_buttons(ATTACK | SMASH | CSTICK_ON | 0x8000);
+        word.left_stick = along(pad.right_stick, 127.0);
+        let view = poll(&pad, PLAYER, &game, &word);
+        assert_eq!(view.buttons, HID_RSTICK);
+        assert_eq!(view.left_stick, (0, 0));
+        assert_eq!(view, passthrough(&pad));
+    }
+
+    #[test]
+    fn pilot_on_shows_the_pilots_inputs() {
+        // The pad is idle and the word is the CPU's: the v0.3.0 view.
+        let pad = physical(0);
+        let game = live(5, pro_default());
+        let mut word = final_buttons(ATTACK);
+        word.left_stick = (100, 0);
+        let view = poll(&pad, PILOT, &game, &word);
+        assert_eq!(view.buttons, HID_A);
+        assert!(view.left_from_final);
+        assert_eq!(view.left_stick, (axis_to_hid(100), 0));
+        assert_eq!(view, display(&pad, &game, &word));
+        assert_eq!(poll(&pad, PILOT, &game, &final_buttons(JUMP)).buttons, HID_X);
+        assert_eq!(poll(&pad, PILOT, &game, &final_buttons(GUARD)).buttons, HID_R);
+    }
+
+    #[test]
+    fn pilot_off_again_draws_the_pad_on_the_next_poll() {
+        let game = live(5, pro_default());
+        let mut word = final_buttons(ATTACK);
+        word.left_stick = (100, 0);
+        let idle = physical(0);
+        // Poll 1: the pilot drives. Poll 2: it has released; the word still holds its last input.
+        assert_eq!(poll(&idle, PILOT, &game, &word).buttons, HID_A);
+        assert_eq!(poll(&idle, PLAYER, &game, &word), passthrough(&idle));
+        // Poll 3: the player presses B while that word is still there.
+        let pressed = physical(HID_B);
+        assert_eq!(poll(&pressed, PLAYER, &game, &word), passthrough(&pressed));
+        // And armed again on the poll after.
+        assert_eq!(poll(&idle, PILOT, &game, &word).buttons, HID_A);
+    }
+
+    #[test]
+    fn the_games_word_is_not_read_while_the_player_drives() {
+        let pad = physical(HID_A | HID_DLEFT);
+        let unarmed = [
+            PLAYER,
+            PilotAnswer::NONE,
+            PilotAnswer {
+                answered: false,
+                abi_version: PILOT_ABI,
+                armed_level: 9,
+            },
+            PilotAnswer {
+                answered: true,
+                abi_version: 2,
+                armed_level: 9,
+            },
+        ];
+        for pilot in unarmed {
+            let view = drawn(&pad, pilot, || {
+                panic!("the game's word was read for {pilot:?}")
+            });
+            assert_eq!(view, passthrough(&pad));
+        }
+    }
+
+    #[test]
+    fn pilot_on_without_a_readable_word_draws_the_pad() {
+        let pad = physical(HID_A);
+        assert_eq!(drawn(&pad, PILOT, || None), passthrough(&pad));
+    }
+
+    #[test]
+    fn pilot_answer_follows_the_armed_level() {
+        assert!(!PLAYER.drives_p1());
+        assert!(!PilotAnswer::NONE.drives_p1());
+        assert!(PILOT.drives_p1());
+        for level in 1..=u8::MAX {
+            let armed = PilotAnswer {
+                armed_level: level,
+                ..PILOT
+            };
+            assert!(armed.drives_p1(), "level {level}");
+        }
+        let unanswered = PilotAnswer {
+            answered: false,
+            ..PILOT
+        };
+        assert!(!unanswered.drives_p1());
+        let other_abi = PilotAnswer {
+            abi_version: 2,
+            ..PILOT
+        };
+        assert!(!other_abi.drives_p1());
     }
 }
