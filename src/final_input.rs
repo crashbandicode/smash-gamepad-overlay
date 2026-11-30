@@ -1,4 +1,5 @@
-//! Read Smash 13.0.5's published final input and draw it on the local player's layout.
+//! Read Smash 13.0.5's published final input and draw it on the local player's layout, only
+//! while the CPU pilot drives Player 1.
 //!
 //! No hooks. A mismatch in any guarded instruction window leaves the overlay on raw HID.
 
@@ -6,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use skyline::hooks::{getRegionAddress, Region};
 
-use sgpo_final_input::{display, FinalInput, LiveController, Physical, Shown, MAPPING_LEN};
+use sgpo_final_input::{display, drawn, FinalInput, LiveController, Physical, Shown, MAPPING_LEN};
 
 use crate::config::{
     NPAD_STYLE_FULL_KEY, NPAD_STYLE_GAMECUBE, NPAD_STYLE_HANDHELD, NPAD_STYLE_JOY_DUAL,
@@ -168,27 +169,45 @@ pub(crate) fn install(display_version: &str) {
         }
     }
     ENABLED.store(true, Ordering::Release);
-    trace("final-input view enabled; nine instruction windows matched 13.0.5");
+    trace("final-input view ready for the CPU pilot; nine instruction windows matched 13.0.5");
 }
 
 pub(crate) unsafe fn apply(snapshot: ControllerSnapshot) -> ControllerSnapshot {
-    if !ENABLED.load(Ordering::Acquire) {
-        return snapshot;
+    let physical = Physical {
+        buttons: snapshot.buttons,
+        left_stick: snapshot.left_stick,
+        right_stick: snapshot.right_stick,
+        gc_triggers: snapshot.gc_triggers,
+    };
+    let shown = drawn(&physical, crate::pilot::answer(), || unsafe {
+        final_view(&snapshot)
+    });
+    ControllerSnapshot {
+        buttons: shown.buttons,
+        left_stick: shown.left_stick,
+        right_stick: shown.right_stick,
+        gc_triggers: shown.gc_triggers,
+        ..snapshot
     }
-    match read_local(&snapshot) {
+}
+
+/// The game's final word for the polled pad's player, as `display` draws it.
+unsafe fn final_view(snapshot: &ControllerSnapshot) -> Option<Shown> {
+    if !ENABLED.load(Ordering::Acquire) {
+        return None;
+    }
+    match read_local(snapshot) {
         Ok(found) => {
-            observe(&snapshot, &found);
-            ControllerSnapshot {
-                buttons: found.shown.buttons,
-                left_stick: found.shown.left_stick,
-                right_stick: found.shown.right_stick,
-                gc_triggers: found.shown.gc_triggers,
-                ..snapshot
-            }
+            observe(snapshot, &found);
+            Some(found.shown)
         }
         Err(miss) => {
-            observe_miss(snapshot.npad_id, miss); #[cfg(feature = "diag")] unsafe { diag::observe_controllers(&snapshot) };
-            snapshot
+            observe_miss(snapshot.npad_id, miss);
+            #[cfg(feature = "diag")]
+            unsafe {
+                diag::observe_controllers(snapshot)
+            };
+            None
         }
     }
 }

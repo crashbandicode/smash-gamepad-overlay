@@ -4,6 +4,8 @@
 
 smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for players and capture-card recordings.
 
+**Changed on 2026-11-30, still v0.5.0:** the overlay draws what your controller sends. Your button mapping, taunts on the D-pad and the right-stick mode no longer change the picture: D-pad left or right no longer lights B, and the right stick no longer moves the drawn left stick or lights A. The game's final input is drawn only while the CPU pilot plays for you.
+
 ### What you need
 
 | Thing | Upstream | Our fork | What the fork changes |

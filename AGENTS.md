@@ -30,7 +30,7 @@ Build target:
 
 Current baseline:
 - Visual overlay works with no `layout.arc` on the card (0.4.0): an ARCropolis file callback merges SGPO's panes into whatever `info_melee` ARCropolis serves (vanilla or another mod's), in place. An older patched `layout.arc` still installed is left as it is.
-- Buttons and analog sticks show the game's final input for P1 on the player's own layout (since v0.3.0), with the raw P1 HID state as the fallback.
+- Buttons, sticks and triggers show P1's physical controller: the HID state as polled. The game's button mapping, taunts and right-stick mode never change the picture. Only while the CPU pilot drives P1 (its `ssbu_cpu_pilot_state_v1` export reports an armed level; `src/pilot.rs`) is the game's final input drawn instead (the v0.3.0 view, `crates/sgpo-final-input`). The operator ordered this on 2026-11-30; from v0.3.0 until then the final input was drawn on every frame. Do not widen the pilot view to the player's own input.
 - One render path for every setup (since 2026-11-05): the non-draw HUD path in P1's HUD parts, which needs SGPO's panes in that layout (merged at load since 0.4.0, or the installer's patched layout). Do not choose behaviour by other plugins' file names; that is how TrainingRooms broke the overlay.
 
 Near-term goals:

@@ -13,6 +13,7 @@ mod offsets;
 mod output;
 mod pane_lifetime;
 mod pane_utils;
+mod pilot;
 mod scene;
 mod sdfile;
 mod skin;

@@ -162,9 +162,12 @@ when the game frees it; a guarded `Layout::Finalize` observer only counts. The
 skin root's place in each captured layout is the host-tested table in
 `crates/sgpo-ui-cache-metadata/src/placement.rs`: beside P1's HUD in a match,
 to the right of the CPU's HUD in Training and waiting-room practice. Each
-frame it reads the game's final input for P1 (`src/final_input.rs`, nine
-64-byte windows checked at boot; the raw pad when they differ or no player
-uses the polled controller).
+frame it polls P1's controller through `nn::hid` and draws that state as it is: the
+game's button mapping, taunts and right-stick mode are not looked at. Only while the CPU
+pilot drives P1 (`src/pilot.rs`: its `ssbu_cpu_pilot_state_v1` export reports an armed
+level, asked on every poll) it draws the game's final input for P1 instead
+(`src/final_input.rs`, nine 64-byte windows checked at boot; the pad when they differ or no
+player uses the polled controller). The rule is `drawn` in `crates/sgpo-final-input`.
 
 Up to v0.3.0 this HUD path was chosen only when the plugin found Training
 Modpack's NRO by file name; otherwise it hooked `Layout::Draw` and drew into

@@ -1,6 +1,9 @@
-//! Which buttons and sticks the overlay draws from Smash's final mapped input.
+//! What the overlay draws for one poll of Player 1's pad.
 //!
-//! The game publishes one `MappedInputs` word per player after button mapping,
+//! `drawn` is the rule: the pad as polled, always, except while the CPU pilot drives Player 1
+//! (`PilotAnswer`), when the game's final mapped input is drawn instead (`display`).
+//!
+//! `display`: the game publishes one `MappedInputs` word per player after button mapping,
 //! A+B smash, and the right-stick mode. Tap jump only sets `FLICK_JUMP`; it
 //! does not put `JUMP` in that word. This crate turns the word, the player's
 //! mapping bytes, and the physical pad into the HID-shaped view the overlay
@@ -224,14 +227,17 @@ impl PilotAnswer {
 
 /// What the overlay draws for one poll of the pad.
 ///
-/// `final_view` reads the game's final word and returns `display`'s view of it, or `None` when
-/// it cannot be read.
+/// The player's pad is drawn as polled: the game's button mapping, taunts and right-stick mode
+/// are not looked at, and `final_view` is not called. Only while the CPU pilot drives Player 1
+/// is the game's final word drawn: `final_view` reads it and returns `display`'s view, or `None`
+/// when it cannot be read, which draws the pad.
 pub fn drawn<F>(physical: &Physical, pilot: PilotAnswer, final_view: F) -> Shown
 where
     F: FnOnce() -> Option<Shown>,
 {
-    // Today's behaviour: the game's word is drawn on every poll, whoever drives.
-    let _ = pilot;
+    if !pilot.drives_p1() {
+        return passthrough(physical);
+    }
     final_view().unwrap_or_else(|| passthrough(physical))
 }
 
