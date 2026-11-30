@@ -1,5 +1,4 @@
 use crate::input::{ControlId, ControllerFamily, ControllerSnapshot};
-use crate::logger::trace;
 use crate::sdfile;
 use crate::skin_crisp::{
     GAMECUBE_1080, GAMECUBE_720, GAMECUBE_COMPACT_1080, GAMECUBE_COMPACT_720, SWITCH_PRO_1080,

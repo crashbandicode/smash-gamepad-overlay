@@ -48,12 +48,11 @@ pub(crate) fn append(path: &CStr, bytes: &[u8]) {
     unsafe {
         let mode = (nnfs::OpenMode_OpenMode_Write | nnfs::OpenMode_OpenMode_Append) as i32;
         let mut handle: nnfs::FileHandle = core::mem::zeroed();
-        if nnfs::OpenFile(&mut handle, path.as_ptr().cast(), mode) != 0 {
-            if nnfs::CreateFile(path.as_ptr().cast(), 0) != 0
-                || nnfs::OpenFile(&mut handle, path.as_ptr().cast(), mode) != 0
-            {
-                return;
-            }
+        if nnfs::OpenFile(&mut handle, path.as_ptr().cast(), mode) != 0
+            && (nnfs::CreateFile(path.as_ptr().cast(), 0) != 0
+                || nnfs::OpenFile(&mut handle, path.as_ptr().cast(), mode) != 0)
+        {
+            return;
         }
         let mut size = 0i64;
         if nnfs::GetFileSize(&mut size, handle) == 0 {

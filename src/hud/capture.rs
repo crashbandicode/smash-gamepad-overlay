@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sgpo_ui_cache_metadata::placement::{hud_placement, HudPart, Placement};
 
 use crate::config::{MATCH_HUD_LAYOUT, P1_PARTS_PANE_NAME};
-use crate::logger::trace;
 use crate::skin::active_skin;
 use crate::ui::find_pane_by_name;
 
