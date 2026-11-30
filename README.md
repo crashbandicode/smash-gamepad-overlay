@@ -8,8 +8,9 @@
 
 A Skyline plugin for Super Smash Bros. Ultimate 13.0.5 that draws Player 1's
 controller inside the game's HUD, so a capture card records it with the match.
-It shows the buttons and sticks the game received for P1, on that player's own
-button layout, so inputs another plugin writes for P1 (a CPU pilot) show too.
+It shows the buttons and sticks your controller sends, regardless of your
+in-game mappings. Only while the CPU pilot drives P1 does it show the game's
+final input.
 Since v0.4.0 it is a single NRO, with two textured controller skins built in:
 no patched layout file is needed. Since v0.5.0 those skins are sharp.
 
@@ -73,6 +74,8 @@ released.
 ## Current release
 
 smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for players and capture-card recordings.
+
+**Changed on 2026-11-30, still v0.5.0:** the overlay draws what your controller sends. Your button mapping, taunts on the D-pad and the right-stick mode no longer change the picture: D-pad left or right no longer lights B, and the right stick no longer moves the drawn left stick or lights A. The game's final input is drawn only while the CPU pilot plays for you.
 
 ## What you need
 

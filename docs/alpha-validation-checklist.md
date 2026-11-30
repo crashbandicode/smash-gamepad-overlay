@@ -14,7 +14,7 @@ Use this checklist before treating the current square-pane visual overlay as a s
 
 - Pro Controller: confirm A/B/X/Y, L/R/ZL/ZR, L3/R3, Plus/Minus, d-pad, and both stick dots update.
 - GameCube controller: confirm face buttons, L/R trigger values where mapped, and both stick dots update.
-- Handheld/Joy-Con, if available: confirm the overlay updates (the log may show one `final-input no player for npad …; using raw HID` line).
+- Handheld/Joy-Con, if available: confirm the overlay updates (while the CPU pilot drives P1, the log may show one `final-input no player for npad …; using raw HID` line).
 
 ## Missing layout
 
