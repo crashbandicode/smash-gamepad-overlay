@@ -1,6 +1,22 @@
 # Overlay status
 
-The [v0.5.0 install guide](../README.md#current-release) covers the current one-file release. v0.5.0 was checked in Eden on November 28, 2026, and has not run on a Switch. The release before it, v0.4.0, had its Switch Pro and GameCube skins checked on hardware on November 18, 2026.
+The [v0.5.0 install guide](../README.md#current-release) covers the current one-file release.
+
+**Hardware tested:** The v0.5.0 code ran on a Nintendo Switch across four boots in an 8.5-hour session on December 5, 2026, with no crash or hang.
+
+The release before it, v0.4.0, had its Switch Pro and GameCube skins checked on hardware on November 18, 2026.
+
+<details>
+<summary>v0.5.0 build comparison</summary>
+
+| Copy | Build commit | NRO SHA-256 |
+| --- | --- | --- |
+| Switch card | `81d819f12fca86f7704b73241b8511a4df9ca40c` | `7caead89a5a6f2eb544595464cd2073130395624dc09bb23033c72a597c34ce7` |
+| Published release | `26c9375932fc42751842df3fd9110c5b70751ff7` | `c367d55c9ee8d7d8375f6fa24c6cc8a1a87e349ccd723ad0e497307434f7af61` |
+
+Both NROs are 401,408 bytes. The byte comparison found 39 differences: the seven-byte embedded commit at offset `0x539ef` and the 32-byte derived NRO build ID at `0x40..0x5f`. All executable bytes and other data match. The December 2, 2026 history rewrite changed the build's commit identity.
+
+</details>
 
 For earlier downloads, see the [release history](../CHANGELOG.md). Before the first published download listed there, the v0.1.0 overlay ran in matches and Training on Switch and in Eden on October 14, 2026.
 
@@ -15,5 +31,4 @@ Both textured skins are v0.4.0's art kept as vector shapes, fitted to the pixel 
 - **Heap in hooks:** `hook_heap_allocations=0` on every diagnostic and reset line of the session.
 - **Sizes against v0.4.0:** NRO 454,656 → 401,408 bytes (53,248 smaller); `.bss` 4,096 → 4,096; skin pixels added to the HUD layout at load 2,572,288 → 2,826,240 bytes (the pad sprites have a clear pixel round them, and a GameCube trigger has three sprites).
 - **Not tested in Eden:** GameCube triggers pressed or half pressed (the bars follow only a GameCube controller's analog triggers, which the Eden sessions did not have; the three trigger sprites are covered by host tests); matches, including the five-to-eight-player HUD and its smaller sets; the pad drawn in a match's root layout; a real GameCube controller choosing its skin.
-- **Not tested on a Switch:** anything in v0.5.0.
 - **Known differences from v0.4.0:** a GameCube trigger grows in three steps between a light and a full press instead of smoothly. When the pad has to be drawn in a match's root layout (P1's HUD part not found), it is the size it has beside P1's HUD (298 pixels wide at 1080p); v0.4.0 drew it 538 wide there. The pad is redrawn from traced shapes, so it is not the old picture pixel for pixel; no test measures the difference, the pictures show it.
