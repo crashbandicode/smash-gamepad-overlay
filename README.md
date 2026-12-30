@@ -74,6 +74,8 @@ released.
 
 ## Current release
 
+**v0.5.1** (2026-12-29) is the current release. Maintenance release: rebuilt with a repaired Switch toolchain. It fixes a memory error that could cause crashes; nothing else changed. It behaves as v0.5.0, described below. Tested in Eden, not yet on a Switch. [Download](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/tag/v0.5.1)
+
 smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for players and capture-card recordings.
 
 **Changed on 2026-11-30, still v0.5.0:** the overlay draws what your controller sends. Your button mapping, taunts on the D-pad and the right-stick mode no longer change the picture: D-pad left or right no longer lights B, and the right stick no longer moves the drawn left stick or lights A. The game's final input is drawn only while the CPU pilot plays for you.
@@ -91,7 +93,7 @@ smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for
 ## Install
 
 1. Fully close Smash. In Eden, use its `sdmc` folder for `sd:/`.
-2. Download [libsmash_gamepad_overlay.nro](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/download/v0.5.0/libsmash_gamepad_overlay.nro) and copy it to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmash_gamepad_overlay.nro`.
+2. Download [libsmash_gamepad_overlay.nro](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/download/v0.5.1/libsmash_gamepad_overlay.nro) and copy it to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmash_gamepad_overlay.nro`.
 3. Keep `manifest.json` and `SHA256SUMS.txt` on your computer if you want to verify the download.
 
 **Update.** Replace the NRO and keep your config. You may remove the old `sd:/ultimate/mods/smash-gamepad-overlay/ui/` folder.
