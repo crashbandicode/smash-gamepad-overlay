@@ -1,5 +1,11 @@
 # Release history
 
+## v0.5.1
+
+v0.5.1 (2026-12-29). Maintenance release: rebuilt with a repaired Switch toolchain. It fixes a memory error that could cause crashes; nothing else changed. Everything listed for v0.5.0 still applies. Tested in Eden, not yet on a Switch.
+
+[Downloads](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/tag/v0.5.1)
+
 ## v0.5.0
 
 smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for players and capture-card recordings.
@@ -19,7 +25,7 @@ smash-gamepad-overlay v0.5.0 (2026-11-28) shows P1’s controller in the HUD for
 ### Install
 
 1. Fully close Smash. In Eden, use its `sdmc` folder for `sd:/`.
-2. Download [libsmash_gamepad_overlay.nro](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/download/v0.5.0/libsmash_gamepad_overlay.nro) and copy it to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmash_gamepad_overlay.nro`.
+2. Download [libsmash_gamepad_overlay.nro](https://git.syntaxbyexample.com/intpa/smash-gamepad-overlay/releases/download/v0.5.1/libsmash_gamepad_overlay.nro) and copy it to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmash_gamepad_overlay.nro`.
 3. Keep `manifest.json` and `SHA256SUMS.txt` on your computer if you want to verify the download.
 
 **Update.** Replace the NRO and keep your config. You may remove the old `sd:/ultimate/mods/smash-gamepad-overlay/ui/` folder.
